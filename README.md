@@ -48,7 +48,7 @@ Requirements:
 
 - Node.js 22 or newer
 - pnpm 11.9.0, as pinned by the repository package manager declaration and lockfile
-- Python 3.11 or newer for v2.1 analytics and learned-model tooling
+- Python 3.11 or newer for analytics and learned-model tooling. Use Python 3.12 to [reproduce the checked-in model artifacts](tools/ml/README.md).
 
 ```powershell
 git clone https://github.com/Kato-MT/Aviation-Dashboard-Project.git

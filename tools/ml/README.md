@@ -1,14 +1,32 @@
-# Learned-Baseline Training
+# Learned-baseline training
 
-`train_model.py` is a dependency-free, deterministic Python pipeline. It
-generates nominal synthetic telemetry, fits a robust covariance-style model,
-calibrates a Mahalanobis threshold, evaluates held-out labeled fault seeds, and
-exports the artifact consumed by TypeScript.
+Use Python 3.12 and the repository's pinned pnpm version to reproduce the
+checked-in model artifacts. CI uses Python 3.12. A Python 3.11 run generated a v2
+artifact that failed the exact-match check.
+
+From the repository root in a clean checkout, confirm that `python --version`
+reports 3.12. Run the training workflow and compare its output with the tracked
+artifacts.
 
 ```powershell
-python tools/ml/train_model.py
+pnpm install --frozen-lockfile
+pnpm ml:train
+git diff --exit-code -- models
 ```
 
-The output is enabled by default only when held-out F1 is at least `0.85` and
-false-positive rate is at most `0.05`. The learned detector is always
+`pnpm ml:train` regenerates the model artifacts, evaluation reports, model cards,
+and parity evidence under `models/`. It runs three training scripts.
+
+- `train_model.py` fits the pointwise robust covariance baseline and calibrates
+  its Mahalanobis threshold on synthetic telemetry.
+- `train_temporal_model.py` trains the v1 temporal research model on a separate
+  synthetic window generator.
+- `train_temporal_integration_model.py` trains the v2 advisory model on the
+  synthetic corpus exported by the TypeScript Investigation pipeline.
+
+The covariance model is enabled by default only when held-out F1 is at least
+`0.85` and the false-positive rate is at most `0.05`. The learned detectors are
 experimental. Deterministic rules remain authoritative.
+
+See the [temporal model evidence](../../docs/temporal-model-evidence.md) for the
+evaluation populations and intended use of the v1 and v2 temporal models.
