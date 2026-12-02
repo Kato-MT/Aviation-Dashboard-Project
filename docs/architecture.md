@@ -143,14 +143,16 @@ JSON verification reports and CSV findings are versioned evidence artifacts. The
 
 ### 9. v2.1 streaming
 
-The local simulator and browser demo use the same protocol:
+The local simulator and browser demo use the same protocol. Every message requires
+`type`, `protocolVersion`, `sourceId`, `sequence`, and `timestamp`. The message
+type determines which additional fields are required:
 
-```text
-hello      protocolVersion, sourceId, sequence, timestamp, schemaVersion, profileId
-telemetry  protocolVersion, sourceId, sequence, timestamp, measurements, units
-heartbeat  protocolVersion, sourceId, sequence, timestamp
-end        protocolVersion, sourceId, sequence, timestamp, reason
-```
+| Type        | Additional required fields                            |
+| ----------- | ----------------------------------------------------- |
+| `hello`     | `schemaVersion`, `profileId`, `units`, `capabilities` |
+| `telemetry` | `measurements`, `qualityFlags`                        |
+| `heartbeat` | `status`, `uptimeMs`, `queueDepth`, `droppedMessages` |
+| `end`       | `reason`, `finalSequence`                             |
 
 Each connection has a bounded queue. When pressure exceeds the configured capacity, the system increments a visible dropped-message count. It never presents silent loss as a complete stream. Reconnect uses bounded exponential backoff, and heartbeat age is reported separately from transport status.
 
