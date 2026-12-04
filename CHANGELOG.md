@@ -4,6 +4,10 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+### Fixed
+
+- Reject simulator ports above 65535 before starting the WebSocket server.
+
 ## [2.2.0] - 2026-07-19
 
 ### Added

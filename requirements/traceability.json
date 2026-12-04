@@ -281,7 +281,8 @@
         "FDW-STR-005",
         "FDW-STR-006",
         "FDW-STR-007",
-        "FDW-STR-008"
+        "FDW-STR-008",
+        "FDW-STR-010"
       ],
       "tests": [
         "TC-STR-001",
@@ -294,7 +295,8 @@
         "TC-STR-008",
         "TC-STR-009",
         "TC-STR-010",
-        "TC-STR-011"
+        "TC-STR-011",
+        "TC-STR-016"
       ],
       "evidencePaths": ["tests/streaming"]
     },

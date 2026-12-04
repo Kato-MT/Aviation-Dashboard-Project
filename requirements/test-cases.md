@@ -163,6 +163,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-STR-009  | Stale heartbeat produces stale health without UI-timer inference.                                              |
 | TC-STR-010  | Queue pressure keeps queue bounded and increments visible drop count.                                          |
 | TC-STR-011  | Reconnect backoff is bounded and reaches terminal state.                                                       |
+| TC-STR-016  | The simulator accepts port 65535 and rejects port 65536 during argument parsing.                               |
 | TC-ML-001   | Same generated-data config and seed reproduce the training dataset hash.                                       |
 | TC-ML-002   | Evaluation excludes training seeds and records held-out seeds.                                                 |
 | TC-ML-003   | Exported artifact has version, config hash, feature order, parameters, and hash.                               |
