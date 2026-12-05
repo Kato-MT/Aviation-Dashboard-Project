@@ -178,6 +178,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-DB-004   | All required tables and indexes exist.                                                                         |
 | TC-DB-005   | Ten documented parameterized queries execute on fixture history.                                               |
 | TC-DB-006   | Trend report covers recurring faults, regressions, profiles, performance, and model quality.                   |
+| TC-DB-007   | Model import rejects unsupported or invalid scores without writing a row and preserves explicit zero scores.   |
 | TC-ADV-001  | Parser property tests preserve row-accounting and finite-number invariants.                                    |
 | TC-ADV-002  | Fuzz failure records a reproducible seed and minimal input.                                                    |
 | TC-ADV-003  | Mutation run records score and surviving mutants.                                                              |

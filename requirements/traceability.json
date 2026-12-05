@@ -325,8 +325,23 @@
     },
     {
       "area": "history-analytics",
-      "requirements": ["FDW-DB-001", "FDW-DB-002", "FDW-DB-003", "FDW-DB-004", "FDW-DB-005"],
-      "tests": ["TC-DB-001", "TC-DB-002", "TC-DB-003", "TC-DB-004", "TC-DB-005", "TC-DB-006"],
+      "requirements": [
+        "FDW-DB-001",
+        "FDW-DB-002",
+        "FDW-DB-003",
+        "FDW-DB-004",
+        "FDW-DB-005",
+        "FDW-DB-006"
+      ],
+      "tests": [
+        "TC-DB-001",
+        "TC-DB-002",
+        "TC-DB-003",
+        "TC-DB-004",
+        "TC-DB-005",
+        "TC-DB-006",
+        "TC-DB-007"
+      ],
       "evidencePaths": ["tests/analytics"]
     },
     {

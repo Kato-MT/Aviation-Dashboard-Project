@@ -387,6 +387,14 @@ def import_benchmarks(connection: sqlite3.Connection, document: Mapping[str, Any
 def import_model_evaluation(connection: sqlite3.Connection, document: Mapping[str, Any]) -> str:
     evaluation = as_mapping(document.get("evaluation"))
     metrics = as_mapping(evaluation.get("metrics"))
+    for name in ("precision", "recall", "f1", "falsePositiveRate"):
+        value = metrics.get(name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+            raise ValueError(
+                f"evaluation.metrics.{name} must be a number from 0 to 1. "
+                "Supply a pointwise evaluation such as models/evaluation_v1.json."
+            )
+
     quality_gate = as_mapping(document.get("qualityGate"))
     model_version = str(document.get("modelVersion", "unknown"))
     evaluated_at = str(document.get("generatedAt", utc_now()))
@@ -404,10 +412,10 @@ def import_model_evaluation(connection: sqlite3.Connection, document: Mapping[st
             model_version,
             evaluated_at,
             canonical_json(evaluation.get("seeds", [])),
-            number(metrics.get("precision")),
-            number(metrics.get("recall")),
-            number(metrics.get("f1")),
-            number(metrics.get("falsePositiveRate")),
+            metrics["precision"],
+            metrics["recall"],
+            metrics["f1"],
+            metrics["falsePositiveRate"],
             int(bool(quality_gate.get("passed", False))),
             canonical_json(document),
         ),

@@ -150,6 +150,41 @@ class AnalyticsTests(unittest.TestCase):
             1,
         )
 
+    def test_tc_db_007_rejects_temporal_evaluations_without_recording_scores(self) -> None:
+        models = Path(__file__).resolve().parents[2] / "models"
+        pointwise = json.loads((models / "evaluation_v1.json").read_text(encoding="utf-8"))
+        evaluation_id = import_model_evaluation(self.connection, pointwise)
+
+        for name in ("temporal_evaluation_v1.json", "temporal_evaluation_v2.json"):
+            with self.subTest(artifact=name):
+                temporal = json.loads((models / name).read_text(encoding="utf-8"))
+                with self.assertRaisesRegex(ValueError, r"evaluation\.metrics\.precision"):
+                    import_model_evaluation(self.connection, temporal)
+
+        rows = self.connection.execute(
+            "SELECT evaluation_id, f1 FROM model_evaluations"
+        ).fetchall()
+        self.assertEqual(
+            [tuple(row) for row in rows],
+            [(evaluation_id, pointwise["evaluation"]["metrics"]["f1"])],
+        )
+
+    def test_tc_db_007_rejects_invalid_model_metrics_and_preserves_explicit_zero(self) -> None:
+        metrics = {"precision": 0.0, "recall": 0.0, "f1": 0.0, "falsePositiveRate": 0.0}
+        for value in (None, True, "0.9", float("nan"), float("inf"), -0.1, 1.1):
+            with self.subTest(value=value):
+                document = {"evaluation": {"metrics": {**metrics, "f1": value}}}
+                with self.assertRaisesRegex(ValueError, r"evaluation\.metrics\.f1"):
+                    import_model_evaluation(self.connection, document)
+
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM model_evaluations").fetchone()[0], 0
+        )
+        import_model_evaluation(self.connection, {"evaluation": {"metrics": metrics}})
+        self.assertEqual(
+            self.connection.execute("SELECT f1 FROM model_evaluations").fetchone()[0], 0.0
+        )
+
     def test_integrity_check_passes(self) -> None:
         self.assertEqual(
             integrity_check(self.connection),
