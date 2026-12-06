@@ -133,6 +133,7 @@
 | FDW-STR-007 | v2.1    | Communication injection shall cover disconnect, latency, jitter, drop, duplicate, reordering, stale heartbeat, schema mismatch, and queue pressure. |
 | FDW-STR-008 | v2.1    | Duplicate, out-of-order, stale, and incompatible messages shall produce source-specific evidence.                                                   |
 | FDW-STR-010 | v2.1    | The simulator shall reject command-line ports outside 1 through 65535 before starting its WebSocket server.                                         |
+| FDW-STR-011 | v2.1    | The final reconnect delay shall stay within the configured maximum after jitter and rounding.                                                       |
 
 ## v2.1 learned baseline
 

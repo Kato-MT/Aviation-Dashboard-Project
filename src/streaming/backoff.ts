@@ -53,7 +53,8 @@ export class BoundedExponentialBackoff {
     this.attemptCount += 1;
     const random = this.options.random ?? Math.random;
     const jitter = base * this.options.jitterRatio * (random() * 2 - 1);
-    return Math.max(0, Math.round(base + jitter));
+    const delay = Math.round(base + jitter);
+    return Math.min(Math.floor(this.options.maximumDelayMs), Math.max(0, delay));
   }
 
   reset(): void {
