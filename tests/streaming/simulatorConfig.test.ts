@@ -54,6 +54,13 @@ describe('simulator command configuration', () => {
     expect(() => parseSimulatorArgs([name, value])).toThrow(name);
   });
 
+  it('TC-STR-016 accepts port 65535 and rejects port 65536 before startup', () => {
+    expect(parseSimulatorArgs(['--port', '65535']).port).toBe(65_535);
+    expect(() => parseSimulatorArgs(['--port', '65536'])).toThrow(
+      '--port must be between 1 and 65535.',
+    );
+  });
+
   it('rejects undeclared communications faults', () => {
     expect(() => parseSimulatorArgs(['--faults', 'latency,teleport'])).toThrow(
       'Unknown fault scenarios: teleport.',

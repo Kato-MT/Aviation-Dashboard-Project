@@ -132,6 +132,8 @@
 | FDW-STR-006 | v2.1    | The receive queue shall be bounded and shall surface dropped-message counts.                                                                        |
 | FDW-STR-007 | v2.1    | Communication injection shall cover disconnect, latency, jitter, drop, duplicate, reordering, stale heartbeat, schema mismatch, and queue pressure. |
 | FDW-STR-008 | v2.1    | Duplicate, out-of-order, stale, and incompatible messages shall produce source-specific evidence.                                                   |
+| FDW-STR-010 | v2.1    | The simulator shall reject command-line ports outside 1 through 65535 before starting its WebSocket server.                                         |
+| FDW-STR-011 | v2.1    | The final reconnect delay shall stay within the configured maximum after jitter and rounding.                                                       |
 
 ## v2.1 learned baseline
 
@@ -154,6 +156,7 @@
 | FDW-DB-003  | v2.1    | Schema changes shall use ordered transactional migrations and documented indexes.                                              |
 | FDW-DB-004  | v2.1    | Analytics shall provide at least ten documented parameterized queries.                                                         |
 | FDW-DB-005  | v2.1    | Trend reports shall cover recurring faults, regressions, profile comparisons, performance, and model quality.                  |
+| FDW-DB-006  | v2.1    | Model evaluation imports shall require all four pointwise scores as numbers from 0 through 1 before recording the evaluation.  |
 | FDW-ADV-001 | v2.1    | Parser fuzzing and property-based tests shall preserve invariants and report reproducible failing seeds.                       |
 | FDW-ADV-002 | v2.1    | Mutation testing shall publish the measured score and surviving mutants without a preset success claim.                        |
 | FDW-ADV-003 | v2.1    | Benchmarks shall record reproducible results for 1,000, 10,000, and 100,000 samples.                                           |

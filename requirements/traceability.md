@@ -30,9 +30,9 @@ The v2.2 catalog also labels release-required cases as `Linked` or `Pending`. `L
 | Build and offline                    | FDW-CM-001..003                    | TC-BUILD-001..005                                  | `tests/browser`, `.github/workflows`            |
 | Coverage and traceability            | FDW-CM-004..007                    | TC-CM-001..003                                     | all test roots and workflows                    |
 | Release evidence                     | FDW-CM-008..010                    | build and traceability controls                    | `scripts/release`, `.github/workflows`, `docs`  |
-| Streaming                            | FDW-STR-001..008                   | TC-STR-001..011                                    | `tests/streaming`                               |
+| Streaming                            | FDW-STR-001..008, FDW-STR-010..011 | TC-STR-001..011, TC-STR-016..017                   | `tests/streaming`                               |
 | Learned baseline                     | FDW-ML-001..007                    | TC-ML-001..008                                     | `tests/ml`                                      |
-| History analytics                    | FDW-DB-001..005                    | TC-DB-001..006                                     | `tests/analytics`                               |
+| History analytics                    | FDW-DB-001..006                    | TC-DB-001..007                                     | `tests/analytics`                               |
 | Advanced assurance                   | FDW-ADV-001..004                   | TC-ADV-001..003, TC-PERF-001..003, TC-DEV-001..002 | core, performance, container evidence           |
 | v2.2 model registry                  | FDW-REG-001..005                   | TC-REG-001..008, TC-TML-010, 013                   | `tests/model-registry`, `tests/ml`, `models`    |
 | v2.2 phase and fusion                | FDW-PHA-001..003, FDW-FUS-001..004 | TC-PHA-001..003, TC-FUS-001..004, TC-INV-003       | `tests/temporal`, `tests/investigation`         |

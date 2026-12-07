@@ -51,8 +51,13 @@ export function parseSimulatorArgs(args: string[]): SimulatorConfig {
     throw new Error(`Unknown fault scenarios: ${unknown.join(', ')}.`);
   }
 
+  const port = readInteger(args, '--port', DEFAULT_CONFIG.port, 1);
+  if (port > 65_535) {
+    throw new Error('--port must be between 1 and 65535.');
+  }
+
   return {
-    port: readInteger(args, '--port', DEFAULT_CONFIG.port, 1),
+    port,
     seed: readInteger(args, '--seed', DEFAULT_CONFIG.seed, 0),
     sourceCount: readInteger(args, '--sources', DEFAULT_CONFIG.sourceCount, 1),
     sampleIntervalMs: readInteger(args, '--interval-ms', DEFAULT_CONFIG.sampleIntervalMs, 10),
@@ -98,7 +103,7 @@ export function simulatorHelp(): string {
     'Flight Diagnostics Workbench synthetic WebSocket simulator',
     '',
     'Options:',
-    '  --port <number>            WebSocket port (default: 8080)',
+    '  --port <number>            WebSocket port 1-65535 (default: 8080)',
     '  --seed <number>            Deterministic seed (default: 2021)',
     '  --sources <number>         Synthetic source count (default: 2)',
     '  --interval-ms <number>     Sample interval (default: 250)',

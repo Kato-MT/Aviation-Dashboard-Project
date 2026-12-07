@@ -163,6 +163,8 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-STR-009  | Stale heartbeat produces stale health without UI-timer inference.                                              |
 | TC-STR-010  | Queue pressure keeps queue bounded and increments visible drop count.                                          |
 | TC-STR-011  | Reconnect backoff is bounded and reaches terminal state.                                                       |
+| TC-STR-016  | The simulator accepts port 65535 and rejects port 65536 during argument parsing.                               |
+| TC-STR-017  | Positive jitter respects whole and fractional caps without changing attempt exhaustion.                        |
 | TC-ML-001   | Same generated-data config and seed reproduce the training dataset hash.                                       |
 | TC-ML-002   | Evaluation excludes training seeds and records held-out seeds.                                                 |
 | TC-ML-003   | Exported artifact has version, config hash, feature order, parameters, and hash.                               |
@@ -177,6 +179,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-DB-004   | All required tables and indexes exist.                                                                         |
 | TC-DB-005   | Ten documented parameterized queries execute on fixture history.                                               |
 | TC-DB-006   | Trend report covers recurring faults, regressions, profiles, performance, and model quality.                   |
+| TC-DB-007   | Model import rejects unsupported or invalid scores without writing a row and preserves explicit zero scores.   |
 | TC-ADV-001  | Parser property tests preserve row-accounting and finite-number invariants.                                    |
 | TC-ADV-002  | Fuzz failure records a reproducible seed and minimal input.                                                    |
 | TC-ADV-003  | Mutation run records score and surviving mutants.                                                              |

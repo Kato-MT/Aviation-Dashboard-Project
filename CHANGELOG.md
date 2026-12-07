@@ -4,6 +4,12 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+### Fixed
+
+- Reject simulator ports above 65535 before starting the WebSocket server.
+- Reject unsupported model evaluation files and invalid scores before they can enter verification history.
+- Keep WebSocket reconnect delays within the configured maximum after applying jitter.
+
 ## [2.2.0] - 2026-07-19
 
 ### Added
