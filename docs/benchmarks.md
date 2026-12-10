@@ -19,11 +19,26 @@ All benchmark datasets are generated synthetic and unclassified data. Results ap
 - Correctness check: every measured run completed with zero unexpected findings
 - Excluded: browser rendering and network latency
 
-Run:
+From a clean checkout of the revision you want to measure, run this locally from
+the repository root. The command writes a new JSON report in the system temporary
+directory and leaves the checked-in benchmark record intact.
 
 ```powershell
-pnpm benchmark
+$benchmarkPath = Join-Path ([IO.Path]::GetTempPath()) "flight-benchmark-$([guid]::NewGuid()).json"
+$previousSourceRevision = $env:SOURCE_REVISION
+try {
+    $env:SOURCE_REVISION = git rev-parse HEAD
+    pnpm benchmark --output $benchmarkPath
+}
+finally {
+    $env:SOURCE_REVISION = $previousSourceRevision
+}
+$benchmarkPath
 ```
+
+Check `reproducibility.sourceRevision` in the generated JSON against the commit
+you measured. The benchmark uses `GITHUB_SHA` when it is set, ahead of
+`SOURCE_REVISION`.
 
 ## Recorded environment
 
