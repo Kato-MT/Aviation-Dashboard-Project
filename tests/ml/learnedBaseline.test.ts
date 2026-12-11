@@ -31,6 +31,45 @@ describe('experimental learned baseline', () => {
     expect(modelPassesQualityGate(model)).toBe(true);
   });
 
+  const { minimumF1, maximumFalsePositiveRate } = modelArtifact.qualityGate;
+
+  it.each([
+    {
+      condition: 'both metrics are at their limits',
+      f1: minimumF1,
+      falsePositiveRate: maximumFalsePositiveRate,
+      passes: true,
+    },
+    {
+      condition: 'F1 is below its minimum',
+      f1: minimumF1 - 0.01,
+      falsePositiveRate: maximumFalsePositiveRate,
+      passes: false,
+    },
+    {
+      condition: 'the false-positive rate is above its maximum',
+      f1: minimumF1,
+      falsePositiveRate: maximumFalsePositiveRate + 0.01,
+      passes: false,
+    },
+  ])('TC-ML-007 applies the quality gate when $condition', ({ f1, falsePositiveRate, passes }) => {
+    const artifact = {
+      ...modelArtifact,
+      evaluation: {
+        ...modelArtifact.evaluation,
+        metrics: { ...modelArtifact.evaluation.metrics, f1, falsePositiveRate },
+      },
+    };
+    const result = scoreLearnedBaseline(artifact, parityVector.measurements, true);
+
+    expect(result.score).toBeGreaterThan(result.threshold);
+    expect(result).toMatchObject({
+      qualityGatePassed: passes,
+      active: passes,
+      anomalous: passes,
+    });
+  });
+
   it('scores a center point as nominal with zero residual shares', () => {
     const model = parseLearnedBaselineArtifact(modelArtifact);
     const measurements = Object.fromEntries(
