@@ -27,6 +27,7 @@ export interface StreamClientOptions {
   heartbeatStaleAfterMs: number;
   heartbeatDisconnectedAfterMs: number;
   webSocketFactory?: WebSocketFactory;
+  onConnectionOpen?: () => void;
   onMessage: (message: StreamMessage) => void;
   onProtocolError?: (errors: string[], raw: unknown) => void;
   onHealth?: (health: SourceHealth[]) => void;
@@ -107,6 +108,7 @@ export class ReconnectingStreamClient {
   }
 
   private readonly handleOpen = (): void => {
+    this.options.onConnectionOpen?.();
     this.backoff.reset();
   };
 

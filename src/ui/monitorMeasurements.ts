@@ -34,7 +34,7 @@ export function renderMonitorReading(
   const unit = numeric && reading.unit ? displayUnit(reading.unit) : '';
   const note =
     reading?.status === 'unit-mismatch'
-      ? `Unit mismatch · requires ${definition.unit}. Diagnostics may still evaluate the raw number.`
+      ? `Unit mismatch · requires ${definition.unit}`
       : reading?.status === 'unit-missing'
         ? 'Unit missing'
         : '';

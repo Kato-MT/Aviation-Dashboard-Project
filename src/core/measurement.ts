@@ -1,6 +1,6 @@
 import type { ChannelDefinition, TelemetryRun, TelemetrySample } from './types';
 
-/** Identifies Monitor display units and continuity for bookmark compatibility. */
+/** Identifies the input unit and continuity checks used by diagnostics and replay bookmarks. */
 export const PROFILE_MEASUREMENT_POLICY = 'profile-exact-unit.v1' as const;
 
 export type ProfileMeasurement =

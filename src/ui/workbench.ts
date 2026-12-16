@@ -58,6 +58,7 @@ import {
 import {
   evaluateModelCompatibility,
   temporalFaultRegistryEntry,
+  robustCovarianceRegistryEntry,
   type ModelCompatibilityResult,
 } from '../model-registry';
 import {
@@ -228,6 +229,10 @@ export class WorkbenchController {
   private bookmarkGeneration = 0;
   private bookmarkViewRevision = 0;
   private replayTimer: ReturnType<typeof setInterval> | undefined;
+  private readonly streamDeclarations = new Map<
+    string,
+    Extract<StreamMessage, { type: 'hello' }>
+  >();
   private streamClient: ReconnectingStreamClient | undefined;
   private browserDemo: BrowserDemoAdapter | undefined;
   private browserDemoUnsubscribe: (() => void) | undefined;
@@ -904,7 +909,11 @@ export class WorkbenchController {
       : limited
         ? 'Review channels'
         : 'Valid sample';
-    this.renderModelScore(selected.measurements);
+    this.renderModelScore(
+      selected.measurements,
+      selected.units,
+      this.currentAnalysis?.blocked ? undefined : this.activeProfile.id,
+    );
   }
 
   private renderFindingTimeline(): void {
@@ -2380,22 +2389,28 @@ export class WorkbenchController {
         : 'Gate failed | disabled';
   }
 
-  private renderModelScore(measurements?: Record<string, number>): void {
+  private renderModelScore(
+    measurements?: Record<string, number | null>,
+    units?: Record<string, string>,
+    profileId?: string,
+  ): void {
     const container = byId('model-contributions');
     container.replaceChildren();
-    if (
-      !measurements ||
-      this.modelArtifact.channels.some((channel) => !Number.isFinite(measurements[channel]))
-    ) {
+    if (!measurements || profileId !== robustCovarianceRegistryEntry.profile.id) {
       setText('model-score', 'N/A for this profile');
       return;
     }
+    const inputs: Record<string, number> = {};
+    for (const { channel, unit } of robustCovarianceRegistryEntry.compatibility.requiredChannels) {
+      const value = measurements[channel];
+      if (typeof value !== 'number' || !Number.isFinite(value) || units?.[channel] !== unit) {
+        setText('model-score', `Unavailable · requires ${channel} in ${unit}`);
+        return;
+      }
+      inputs[channel] = value;
+    }
     try {
-      const score = scoreLearnedBaseline(
-        this.modelArtifact,
-        measurements,
-        this.learnedModelEnabled,
-      );
+      const score = scoreLearnedBaseline(this.modelArtifact, inputs, this.learnedModelEnabled);
       const status = this.learnedModelEnabled ? 'active' : 'preview';
       setText(
         'model-score',
@@ -2444,6 +2459,8 @@ export class WorkbenchController {
       },
       heartbeatStaleAfterMs: 5_000,
       heartbeatDisconnectedAfterMs: 15_000,
+      onConnectionOpen: () => this.streamDeclarations.clear(),
+      onQueuePressure: () => this.streamDeclarations.clear(),
       onMessage: (message) => this.observeStreamMessage(message),
       onProtocolError: (errors) =>
         this.showMessage('Stream protocol error', errors.join(' '), 'warning'),
@@ -2475,9 +2492,11 @@ export class WorkbenchController {
         this.observeStreamMessage(event.message);
         this.renderStreamHealth(this.browserHealth?.snapshot() ?? [], demoQueueDrops);
       } else if (event.type === 'queue-pressure') {
+        this.streamDeclarations.clear();
         demoQueueDrops = event.totalDropped;
         this.renderStreamHealth(this.browserHealth?.snapshot() ?? [], demoQueueDrops);
       } else if (event.type === 'disconnect') {
+        this.streamDeclarations.clear();
         this.setStreamState(`Injected disconnect | retry ${event.reconnectAfterMs} ms`, 'warning');
       } else if (event.type === 'complete') {
         this.setStreamState('Demo complete', 'good');
@@ -2490,13 +2509,12 @@ export class WorkbenchController {
   }
 
   private observeStreamMessage(message: StreamMessage): void {
+    if (message.type === 'hello') this.streamDeclarations.set(message.sourceId, message);
+    if (message.type === 'end') this.streamDeclarations.delete(message.sourceId);
     if (message.type === 'telemetry') {
-      const measurements = Object.fromEntries(
-        Object.entries(message.measurements).filter(
-          (entry): entry is [string, number] => entry[1] !== null,
-        ),
-      );
-      this.renderModelScore(measurements);
+      const declaration = this.streamDeclarations.get(message.sourceId);
+      const profileId = declaration?.profileId.replace(/\.synthetic\.v1$/, '');
+      this.renderModelScore(message.measurements, declaration?.units, profileId);
     }
   }
 
@@ -2533,6 +2551,7 @@ export class WorkbenchController {
   }
 
   private stopStreams(announce = true): void {
+    this.streamDeclarations.clear();
     this.streamClient?.stop();
     this.streamClient = undefined;
     this.browserDemoUnsubscribe?.();

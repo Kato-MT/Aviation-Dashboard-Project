@@ -71,7 +71,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-RULE-021 | Feed age at tolerance is handled as declared.                                                   |
 | TC-RULE-022 | Repeated identical analysis produces equivalent ordered findings.                               |
 | TC-RULE-023 | Validation and diagnostic findings remain distinguishable.                                      |
-| TC-RULE-024 | Check profile units, unavailable readings and source-specific gaps.                             |
+| TC-RULE-024 | Check numeric rules across source-specific gaps, missing readings and incompatible units.       |
 
 ## v2.0 seeded faults and verification
 
@@ -131,7 +131,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-UI-015    | Oversize failure after a valid run does not retain active prior counters.                   |
 | TC-UI-016    | Unsupported schema after a valid run does not retain active prior findings.                 |
 | TC-UI-017    | Rapid successive loads cannot commit an older request over a newer request.                 |
-| TC-UI-018    | Replay mixed units and zero. Preserve the existing diagnostic findings in exports.          |
+| TC-UI-018    | Replay mixed units and zero. Check preview eligibility, stream declarations and exports.    |
 | TC-UI-019    | Verify bounded trace peaks, gaps, finding coverage, and the exact selected reading.         |
 | TC-UI-020    | Verify source elapsed axes, clock gaps, extrema and exact diagnostic replay.                |
 | TC-UI-021    | Restore a local bookmark and preserve replay on invalid or stale input.                     |

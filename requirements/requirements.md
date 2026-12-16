@@ -81,7 +81,7 @@
 | FDW-UI-008 | v2.0    | Alert activation shall move replay to the associated sample and announce the change.                           |
 | FDW-UI-009 | v2.0    | UI rendering shall use immutable or request-scoped run state to prevent cross-load leakage.                    |
 | FDW-UI-010 | v2.0    | Long source IDs, rule evidence, and validation text shall wrap or scroll without hiding required controls.     |
-| FDW-UI-011 | v2.2    | Monitor shall honor profile units, true zeros, source identity and evidence gaps when displaying readings.     |
+| FDW-UI-011 | v2.2    | Require exact profile units for numeric rules, Monitor and pointwise preview. Preserve zero and evidence gaps. |
 | FDW-UI-012 | v2.2    | Bound Monitor plots, preserve bucket extrema and show exact selections and finding/segment coverage.           |
 | FDW-UI-013 | v2.2    | Offer replay-order and source-local elapsed axes with exact record selection, elapsed extrema and clock gaps.  |
 | FDW-UI-014 | v2.2    | Restore an explicit local bookmark only on matching data, interpretation and accepted observation.             |

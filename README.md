@@ -98,7 +98,7 @@ The workbench enforces a 10 MiB upload limit and a 250,000-sample limit with exp
 
 ### Review a replay in Monitor
 
-Open a synthetic CSV or a telemetry.v1 JSON file. Use **Chart axis** to switch between replay order and elapsed time from the selected source's first timestamp. Each step selects an actual record, even when times repeat or go backward. The charts show compatible values, including zero, and leave gaps where a reading is missing or its unit is incompatible. Diagnostics and the model preview can still evaluate the raw number. Check the units before interpreting a finding or score.
+Open a synthetic CSV or a telemetry.v1 JSON file. Use **Chart axis** to switch between replay order and elapsed time from the selected source's first timestamp. Each step selects an actual record, even when times repeat or go backward. The charts show compatible values, including zero, and leave gaps where a reading is missing or its unit is incompatible. Diagnostics flags incompatible units and skips the affected numeric comparison. The pointwise preview also requires all five inputs in their declared units.
 
 Open **Largest observed intervals** to see the ten longest forward clock steps in that source. Choose **Start** or **End** to pause at an endpoint, or **Compare endpoint readings** to see both readings and the signed change. The workbench cannot infer conditions between records.
 
