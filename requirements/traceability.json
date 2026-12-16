@@ -594,6 +594,24 @@
         "TC-UI-024"
       ],
       "evidencePaths": ["tests/browser", "tests/core", "tests/ui"]
+    },
+    {
+      "area": "quarantined-row-inspection",
+      "requirements": ["FDW-UI-018"],
+      "tests": ["TC-UI-025"],
+      "evidencePaths": [
+        "tests/ui/quarantineBrowser.test.ts",
+        "tests/browser/quarantine-browser.spec.ts"
+      ]
+    },
+    {
+      "area": "content-free-validation-summary",
+      "requirements": ["FDW-EXP-007"],
+      "tests": ["TC-EXP-007"],
+      "evidencePaths": [
+        "tests/core/validation-summary.test.ts",
+        "tests/browser/validation-summary.spec.ts"
+      ]
     }
   ]
 }

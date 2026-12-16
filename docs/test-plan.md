@@ -32,7 +32,7 @@ The authoritative case definitions are in [requirements/test-cases.md](../requir
 - range, rate, timing, sequence, frozen, stale, and compatibility rules;
 - eight seeded fault scenarios and determinism;
 - baseline/candidate resolution, persistence, and regression classification;
-- JSON and CSV evidence exports;
+- JSON and CSV evidence exports, plus the closed validation-summary format, distinct affected row locations, repeated and rowless issues, and refusal of unsupported runtime values;
 - file and sample limits;
 - loading, empty, nominal, warning, and failure UI states;
 - keyboard, focus, reduced motion, non-color status, and responsive layouts;

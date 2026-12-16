@@ -25,6 +25,15 @@ export function formatObserved(value: unknown): string {
   }
 }
 
+export function timestampPreview(value: unknown): string {
+  if (typeof value === 'string') {
+    return JSON.stringify(value.slice(0, 96)) + (value.length > 96 ? ' (truncated)' : '');
+  }
+  if (value === undefined) return 'missing';
+  if (value !== null && typeof value === 'object') return 'non-text value';
+  return String(value);
+}
+
 export function downloadText(filename: string, content: string, mediaType: string): void {
   const blob = new Blob([content], { type: `${mediaType};charset=utf-8` });
   const href = URL.createObjectURL(blob);

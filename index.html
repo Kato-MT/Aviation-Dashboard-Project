@@ -435,9 +435,18 @@
             <p class="eyebrow">Evidence-backed fault isolation</p>
             <h2>Diagnostics</h2>
             <p>Inspect every finding and validation issue without losing invalid source rows.</p>
+            <p id="findings-export-help">
+              Findings CSV includes source identifiers, observed values and finding evidence.
+            </p>
           </div>
           <div class="heading-actions">
-            <button id="export-findings" class="button secondary" type="button" disabled>
+            <button
+              id="export-findings"
+              aria-describedby="findings-export-help"
+              class="button secondary"
+              type="button"
+              disabled
+            >
               Export findings CSV
             </button>
           </div>
@@ -480,7 +489,12 @@
               <h2>Findings <span id="filtered-count">0</span></h2>
             </div>
           </div>
-          <div class="table-scroll">
+          <div
+            class="table-scroll"
+            role="region"
+            aria-label="Scrollable diagnostic findings"
+            tabindex="0"
+          >
             <table>
               <caption class="visually-hidden">
                 Filterable diagnostic findings
@@ -512,6 +526,71 @@
                 <h2>Quarantined rows <span id="quarantine-count">0</span></h2>
               </div>
             </div>
+            <p id="validation-summary-help" class="section-help">
+              Download record counts, issue codes and affected row numbers for the entire run. The
+              summary excludes submitted values and identifiers.
+            </p>
+            <button
+              type="button"
+              id="export-validation-summary"
+              aria-describedby="validation-summary-help"
+              class="button secondary"
+              disabled
+            >
+              Download validation summary
+            </button>
+            <p id="validation-summary-status" class="section-help" role="status"></p>
+            <div id="quarantine-controls" hidden>
+              <label for="quarantine-filter">Issue code</label>
+              <select id="quarantine-filter" aria-controls="quarantine-list">
+                <option value="">All issue codes</option>
+              </select>
+              <form id="quarantine-pagination" aria-label="Quarantined row pages" hidden>
+                <div class="button-row">
+                  <button
+                    type="button"
+                    class="button secondary"
+                    id="quarantine-prev"
+                    aria-controls="quarantine-list"
+                    disabled
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    class="button secondary"
+                    id="quarantine-next"
+                    aria-controls="quarantine-list"
+                    disabled
+                  >
+                    Next
+                  </button>
+                </div>
+                <div class="quarantine-jump">
+                  <label for="quarantine-page">Page</label>
+                  <input
+                    type="number"
+                    id="quarantine-page"
+                    inputmode="numeric"
+                    min="1"
+                    step="1"
+                    value="1"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    class="button secondary"
+                    id="quarantine-go"
+                    aria-controls="quarantine-list"
+                  >
+                    Go to page
+                  </button>
+                </div>
+              </form>
+            </div>
+            <p id="quarantine-summary" class="section-help" role="status" aria-atomic="true">
+              Showing 0 of 0 matching rows. 0 quarantined in total.
+            </p>
             <div id="quarantine-list" class="stack-list">
               <p class="empty-state">No quarantined rows.</p>
             </div>
@@ -559,9 +638,18 @@
             <p>
               Compare stable finding identities and expose resolved, persisting, and new behavior.
             </p>
+            <p id="verification-export-help">
+              Verification JSON includes run identifiers, validation details and finding values.
+            </p>
           </div>
           <div class="heading-actions">
-            <button id="export-verification" class="button primary" type="button" disabled>
+            <button
+              id="export-verification"
+              aria-describedby="verification-export-help"
+              class="button primary"
+              type="button"
+              disabled
+            >
               Export verification JSON
             </button>
           </div>
@@ -994,7 +1082,13 @@
             </p>
           </div>
           <div class="heading-actions">
-            <button id="export-run" class="button primary" type="button" disabled>
+            <button
+              id="export-run"
+              aria-describedby="run-export-help"
+              class="button primary"
+              type="button"
+              disabled
+            >
               Export run evidence
             </button>
           </div>
@@ -1037,8 +1131,10 @@
               <input id="include-source-export" type="checkbox" />
               Include uploaded source data in JSON export
             </label>
-            <p class="section-help">
-              Source data is excluded by default and only included by this explicit choice.
+            <p id="run-export-help" class="section-help">
+              Run evidence includes identifiers, issue messages, observed values and finding
+              evidence. Selecting this box also includes source definitions, accepted samples and
+              raw quarantined rows.
             </p>
           </section>
 

@@ -36,6 +36,6 @@ Use the included synthetic dataset and a prepared synthetic candidate. The spoke
 
 **On screen:** Show the report export controls and source-data choice.
 
-"Exports record versions, hashes, counts, findings, and comparison outcomes while excluding source records by default. The result is transparent test evidence built around authoritative deterministic checks."
+"Choose the validation summary for counts, issue codes and row numbers. Diagnostic and verification reports retain submitted issue and finding values. The run evidence checkbox adds full source records."
 
 If v2.1 evidence is released, the closing screen may show streaming health or the learned-baseline comparison. Do not demonstrate an unreleased or failing gate as complete.

@@ -109,6 +109,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-EXP-004   | CSV finding export contains stable evidence columns.                                        |
 | TC-EXP-005   | CSV cells beginning `=`, `+`, `-`, or `@` are neutralized.                                  |
 | TC-EXP-006   | Export filename removes untrusted path separators and control characters.                   |
+| TC-EXP-007   | Count repeated and unlocated issues, withhold submitted values and reject unknown codes.    |
 | TC-SEC-001   | Uploaded HTML-like timestamp renders as literal text.                                       |
 | TC-SEC-002   | Uploaded event-handler text does not create an event handler.                               |
 | TC-SEC-003   | Uploaded script-like text does not create a script element.                                 |
@@ -137,6 +138,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-UI-022    | Rank bounded source-local intervals with stable ties and replay either exact endpoint.      |
 | TC-UI-023    | Compare endpoint units, unavailable readings, signed changes, zero and numeric range.       |
 | TC-UI-024    | Restore a bound interval comparison and preserve the open view on invalid or stale input.   |
+| TC-UI-025    | Navigate quarantine pages, count distinct code matches and clear stale state on a new run.  |
 | TC-A11Y-001  | All four views are reachable and operable by keyboard.                                      |
 | TC-A11Y-002  | Alert controls activate with Enter and Space.                                               |
 | TC-A11Y-003  | Every replay icon control has a stable accessible name.                                     |

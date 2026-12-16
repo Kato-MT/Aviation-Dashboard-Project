@@ -949,6 +949,27 @@ meter::-moz-meter-bar {
 .empty-table {
   color: var(--quiet) !important;
 }
+#quarantine-filter {
+  max-width: 100%;
+}
+#quarantine-pagination:not([hidden]),
+.quarantine-jump {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+#quarantine-pagination {
+  margin-top: 0.65rem;
+}
+#quarantine-page {
+  width: 5rem;
+}
+#quarantine-list .quarantine-reasons {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
 
 .chart-panel {
   min-height: 250px;

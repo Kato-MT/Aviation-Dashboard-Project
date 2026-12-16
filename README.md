@@ -11,12 +11,12 @@ Flight Diagnostics Workbench is a browser-based telemetry integration, diagnosti
 ## What the workbench demonstrates
 
 - Versioned CSV, JSON, browser-demo, and WebSocket adapters that produce one canonical telemetry model
-- Strict validation with visible quarantine for recoverable row errors and blocking for fatal schema errors
+- Strict validation with visible quarantine for recoverable row errors and blocking for fatal schema errors. In Diagnostics, filter **Quarantined rows** by issue code, step through 25 matching rows at a time, or enter a page number. The range counts matches in import order. Each row keeps its original input position and shows every recorded issue.
 - Stable rule IDs for value, rate, timing, sequence, freshness, schema, and profile checks
 - Seeded fault injection with reproducible evidence
 - Baseline-versus-candidate verification with resolved, persisting, and new finding classifications
 - Five views in a restrained, minimalist interface with labeled controls, keyboard paths, visible statuses, and responsive styling: Monitor, Diagnostics, Verification, Investigation, and Configuration
-- Versioned JSON verification reports and CSV finding exports without source data by default
+- Diagnostic and verification JSON, findings CSV, and a validation summary containing only counts, issue codes and row locations
 - Reproducibility evidence, including versions, adapter, SHA-256 input hash, counts, validation results, and findings
 - Optional v2.1 streaming, history analytics, and experimental learned-baseline analysis
 - Two explicitly separated temporal evidence tracks: a v1 research-only artifact with same-population baselines and a non-gating challenge, and a v2 production-integrated advisory artifact trained on the actual Investigation projection
@@ -90,7 +90,9 @@ Open the local URL printed by Vite. The application has no runtime CDN dependenc
 5. Use Investigation to reproduce a seeded temporal mission, review phase and fusion evidence, and optionally enable advisory hypotheses.
 6. Run a multi-seed campaign in the worker lab and review expected, missing, and unexpected detections.
 7. Load a candidate run in Verification and review resolved, persisting, and new findings.
-8. Export only the evidence needed. Source records are excluded unless explicitly selected.
+8. For validation counts alone, open **Diagnostics → Quarantined rows → Download validation summary**. The local file includes the whole run even when a filter is active. It counts repeated issues and distinct affected rows separately and identifies issues without a recorded row.
+
+Diagnostic and verification JSON retain validation messages, source and run identifiers, and observed values. Findings CSV includes source identifiers, observed values and supporting evidence. The Configuration checkbox adds source definitions, accepted samples and raw quarantined rows to run evidence JSON. The validation summary omits those details.
 
 The workbench enforces a 10 MiB upload limit and a 250,000-sample limit with explicit errors.
 

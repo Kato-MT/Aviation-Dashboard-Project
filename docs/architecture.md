@@ -71,6 +71,8 @@ Validation is split into two levels:
 - **Fatal run issues** prevent analysis, such as an unsupported schema, missing required columns, incompatible profile, or input above a hard limit.
 - **Recoverable row issues** quarantine the affected record and remain visible in the verification report, such as blank, nonnumeric, nonfinite, or invalid timestamp values.
 
+Diagnostics indexes the current run's quarantined records by issue code. Each distinct code contributes the original row once to its matching list. The panel renders at most 25 records per page and keeps their original import order, source row numbers and all issue messages. JSON timestamp errors share the bounded text preview used by the findings table. Choosing another code starts on the first matching page. Replacing the run clears the filter and page. The index holds references to the original records and is used only for display.
+
 The normalized representation has one time basis and explicitly declared units. Raw source values are retained only as limited evidence where safe and necessary. They are never interpreted as markup.
 
 ### 3. Canonical contracts
@@ -169,7 +171,14 @@ Local JSON bookmarks contain a version, hashes, an observation index, the axis a
 
 ### 8. Exports
 
-JSON verification reports and CSV findings are versioned evidence artifacts. They exclude uploaded source samples by default. A source-data export requires a separate explicit user choice and is clearly labeled.
+Diagnostic and verification JSON include identifiers, provenance, complete validation issues and finding evidence, which can contain submitted values. Findings CSV includes source IDs, times, channels, observed and expected values, and evidence. The source checkbox adds source definitions, complete accepted samples and raw quarantined rows to Configuration's run export.
+
+Diagnostics can also download `validation-summary.v1.json` from the current run. The [closed JSON schema](../schemas/validation-summary.v1.schema.json) allows only the version, record totals, fatal status, fixed issue codes, counts and row numbers. Unsupported issue codes, invalid locations or invalid totals prevent the download.
+
+- `receivedRecords` is the adapter-recorded total. Fatal validation can stop evaluation before any rows are accepted or quarantined. A malformed or unparsed file may yield only a partial count of its intended records.
+- `issues` counts the entire canonical validation issue list. `byCode` contains the same counts for each observed code in alphabetical order. Neither the quarantine list nor rule-engine findings contribute additional occurrences. Accepted measurements can produce rule warnings with zero validation issues.
+- `affectedRowNumbers` lists the distinct positive locations in ascending order. CSV uses physical source lines, including a fatal header or syntax location when recorded. JSON uses one-based sample positions. A recorded location does not imply that a data record was quarantined.
+- `occurrences` counts every issue, including repeats on one row. `affectedRowCount` counts distinct locations. `runLevelOccurrences` counts issues without a recorded location. `fatalOccurrences` counts fatal issues with or without a location.
 
 ### 9. v2.1 streaming
 

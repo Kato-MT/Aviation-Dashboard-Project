@@ -35,6 +35,7 @@ import {
   type VerificationRun,
 } from '../core';
 import { buildDiagnosticReport, exportFindingsCsv, serializeDiagnosticReport } from '../export';
+import { buildValidationSummary, VALIDATION_SUMMARY_FILENAME } from '../export/validationSummary';
 import {
   DECLARED_FAULT_SCENARIOS,
   getFaultScenario,
@@ -78,7 +79,16 @@ import { createVerificationRun } from '../verification';
 import { profileMeasurement } from '../core/measurement';
 import { monitorChannels, renderMonitorReading } from './monitorMeasurements';
 import { TelemetryCharts } from './charts';
-import { byId, downloadText, formatNumber, formatObserved, setText, slug } from './dom';
+import { QuarantineBrowser } from './quarantineBrowser';
+import {
+  byId,
+  downloadText,
+  formatNumber,
+  formatObserved,
+  setText,
+  slug,
+  timestampPreview,
+} from './dom';
 import { generateSyntheticDocument } from './generate';
 import {
   evaluateInvestigationComparison,
@@ -117,15 +127,6 @@ const SEVERITY_ORDER: Record<Finding['severity'], number> = {
 
 function isProfileId(value: unknown): value is string {
   return typeof value === 'string' && getDetectionProfile(value) !== undefined;
-}
-
-function timestampPreview(value: unknown): string {
-  if (typeof value === 'string') {
-    return JSON.stringify(value.slice(0, 96)) + (value.length > 96 ? ' (truncated)' : '');
-  }
-  if (value === undefined) return 'missing';
-  if (value !== null && typeof value === 'object') return 'non-text value';
-  return String(value);
 }
 
 function sourceProfileFromJson(input: string | Uint8Array): DetectionProfile | undefined {
@@ -206,6 +207,7 @@ function investigationPhaseSegments(
 
 export class WorkbenchController {
   private readonly charts = new TelemetryCharts();
+  private readonly quarantine = new QuarantineBrowser();
   private readonly investigationCharts = new InvestigationChartRenderer({
     onSeek: (sampleIndex) => this.setInvestigationIndex(sampleIndex),
   });
@@ -388,6 +390,9 @@ export class WorkbenchController {
 
     byId<HTMLButtonElement>('export-findings').addEventListener('click', () =>
       this.downloadFindings(),
+    );
+    byId('export-validation-summary').addEventListener('click', () =>
+      this.downloadValidationSummary(),
     );
     byId<HTMLButtonElement>('export-run').addEventListener('click', () => this.downloadRunReport());
     byId<HTMLButtonElement>('export-verification').addEventListener('click', () =>
@@ -623,7 +628,7 @@ export class WorkbenchController {
     this.updateReplayControls();
     this.renderCurrentSample();
     this.renderFindings();
-    this.renderQuarantine();
+    this.quarantine.setRun(undefined);
     this.renderConfiguration();
     this.renderVerification();
     this.toggleRunActions(false);
@@ -672,15 +677,17 @@ export class WorkbenchController {
     this.renderFindingTimeline();
     this.populateFindingFilters();
     this.renderFindings();
-    this.renderQuarantine();
+    this.quarantine.setRun(run);
     this.renderConfiguration();
     this.renderVerification();
     this.toggleRunActions(true);
   }
 
   private toggleRunActions(enabled: boolean): void {
+    setText('validation-summary-status', '');
     for (const id of [
       'export-findings',
+      'export-validation-summary',
       'export-run',
       'inject-fault',
       'capture-baseline',
@@ -1018,40 +1025,6 @@ export class WorkbenchController {
     }
   }
 
-  private renderQuarantine(): void {
-    const container = byId('quarantine-list');
-    container.replaceChildren();
-    const rows = this.currentRun?.quarantinedRows ?? [];
-    setText('quarantine-count', rows.length);
-    if (rows.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'empty-state';
-      empty.textContent = 'No quarantined rows.';
-      container.append(empty);
-      return;
-    }
-    for (const row of rows.slice(0, 100)) {
-      const article = document.createElement('article');
-      const title = document.createElement('strong');
-      title.textContent = `Row ${row.rowNumber} | ${row.issues.map((issue) => issue.code).join(', ')}`;
-      const detail = document.createElement('p');
-      detail.textContent = row.issues
-        .map((issue) => {
-          if (this.currentRun?.adapterId !== 'versioned-json' || issue.code !== 'INVALID_TIMESTAMP')
-            return issue.message;
-          return issue.message + ' Submitted timestamp: ' + timestampPreview(issue.observedValue);
-        })
-        .join(' ');
-      article.append(title, detail);
-      container.append(article);
-    }
-    if (rows.length > 100) {
-      const note = document.createElement('p');
-      note.textContent = `${rows.length - 100} additional rows are retained in the JSON report.`;
-      container.append(note);
-    }
-  }
-
   private renderProfiles(): void {
     const select = byId<HTMLSelectElement>('profile-select');
     select.replaceChildren();
@@ -1346,7 +1319,25 @@ export class WorkbenchController {
       exportFindingsCsv(this.currentAnalysis.findings),
       'text/csv',
     );
-    this.announce('Findings CSV export created without uploaded source rows.');
+    this.announce('Findings CSV downloaded with observed values and finding evidence.');
+  }
+
+  private downloadValidationSummary(): void {
+    if (!this.currentRun) return;
+    try {
+      const summary = buildValidationSummary(this.currentRun);
+      downloadText(
+        VALIDATION_SUMMARY_FILENAME,
+        JSON.stringify(summary, null, 2),
+        'application/json',
+      );
+      setText('validation-summary-status', 'Validation summary downloaded.');
+    } catch {
+      setText(
+        'validation-summary-status',
+        'Could not download the validation summary. Check that the run contains supported validation issues and totals.',
+      );
+    }
   }
 
   private downloadRunReport(): void {
@@ -1361,8 +1352,8 @@ export class WorkbenchController {
     );
     this.announce(
       includeSourceData
-        ? 'Diagnostic report exported with source data by explicit selection.'
-        : 'Diagnostic report exported without source data.',
+        ? 'Diagnostic report downloaded with source records by explicit selection.'
+        : 'Diagnostic report downloaded with issue and finding values. Full source records were omitted.',
     );
   }
 
@@ -1376,7 +1367,9 @@ export class WorkbenchController {
       JSON.stringify(report, null, 2),
       'application/json',
     );
-    this.announce('Versioned verification report exported without source data.');
+    this.announce(
+      'Verification report downloaded with issue and finding values. Full source records were omitted.',
+    );
   }
 
   private renderTemporalScenarios(): void {

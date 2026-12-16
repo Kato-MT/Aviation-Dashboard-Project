@@ -88,6 +88,7 @@
 | FDW-UI-015 | v2.2    | Rank positive adjacent intervals within the selected source and replay either original endpoint.               |
 | FDW-UI-016 | v2.2    | Show original Monitor endpoint readings and signed differences for finite profile-compatible pairs.            |
 | FDW-UI-017 | v2.2    | Reopen a bound interval comparison with its exact source-local endpoints, independent cursor and chart axis.   |
+| FDW-UI-018 | v2.2    | Inspect every quarantine row in bounded pages and filter by issue code with distinct row counts.               |
 
 ## Export and privacy
 
@@ -99,6 +100,7 @@
 | FDW-EXP-004 | v2.0    | Including source samples shall require a separate explicit user choice.                              |
 | FDW-EXP-005 | v2.0    | CSV exports shall neutralize cells that a spreadsheet may interpret as formulas.                     |
 | FDW-EXP-006 | v2.0    | Export filenames shall include safe version or run identity without using untrusted path characters. |
+| FDW-EXP-007 | v2.2    | Download a versioned validation summary of totals, fixed issue codes and distinct row locations.     |
 
 ## Accessibility, compatibility, and security
 
