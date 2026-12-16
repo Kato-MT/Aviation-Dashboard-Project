@@ -128,8 +128,8 @@
 | FDW-STR-002 | v2.1    | The protocol shall define `hello`, `telemetry`, `heartbeat`, and `end` messages with version, source, sequence, and timestamp.                      |
 | FDW-STR-003 | v2.1    | Streaming shall track multiple synthetic sources independently.                                                                                     |
 | FDW-STR-004 | v2.1    | Connection health shall expose transport state, heartbeat age, message rate, queue depth, and dropped count.                                        |
-| FDW-STR-005 | v2.1    | Reconnect shall use bounded backoff and terminate in an explicit state.                                                                             |
-| FDW-STR-006 | v2.1    | The receive queue shall be bounded and shall surface dropped-message counts.                                                                        |
+| FDW-STR-005 | v2.1    | Reconnect shall use bounded backoff, retain its terminal state after exhaustion, and allow an explicit new connection.                              |
+| FDW-STR-006 | v2.1    | The receive queue shall be bounded. The health panel shall count each producer or receiver queue eviction once across all sources.                  |
 | FDW-STR-007 | v2.1    | Communication injection shall cover disconnect, latency, jitter, drop, duplicate, reordering, stale heartbeat, schema mismatch, and queue pressure. |
 | FDW-STR-008 | v2.1    | Duplicate, out-of-order, stale, and incompatible messages shall produce source-specific evidence.                                                   |
 | FDW-STR-009 | v2.1    | Stopping the browser demo shall cancel delayed and held deliveries and normal completion even after sample generation ends.                         |

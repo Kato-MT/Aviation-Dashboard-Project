@@ -163,6 +163,10 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-STR-009  | Stale heartbeat produces stale health without UI-timer inference.                                              |
 | TC-STR-010  | Queue pressure keeps queue bounded and increments visible drop count.                                          |
 | TC-STR-011  | Reconnect backoff is bounded and reaches terminal state.                                                       |
+| TC-STR-012  | An evicted producer message increments only its source heartbeat count and the next run starts at zero.        |
+| TC-STR-013  | The health panel combines distinct sender and receiver losses and resets for a fresh demo.                     |
+| TC-STR-014  | Exhausted clients stop timers and reset their bounded retry budget on an explicit restart.                     |
+| TC-STR-015  | The workbench retains its exhausted connection status across health intervals and allows a disconnect.         |
 | TC-STR-016  | The simulator accepts port 65535 and rejects port 65536 during argument parsing.                               |
 | TC-STR-017  | Positive jitter respects whole and fractional caps without changing attempt exhaustion.                        |
 | TC-STR-021  | Stop cancels delayed and held data once. Normal completion still delivers the held sample.                     |

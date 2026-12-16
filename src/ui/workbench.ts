@@ -201,7 +201,6 @@ export class WorkbenchController {
   private browserDemo: BrowserDemoAdapter | undefined;
   private browserDemoUnsubscribe: (() => void) | undefined;
   private browserHealth: StreamHealthMonitor | undefined;
-  private browserQueueDropped = 0;
   private modelArtifact = parseLearnedBaselineArtifact(learnedBaselineArtifact);
   private temporalArtifact = parseTemporalFaultModelArtifact(temporalFaultArtifact);
   private temporalArtifactSha256 = '';
@@ -2183,10 +2182,6 @@ export class WorkbenchController {
       onProtocolError: (errors) =>
         this.showMessage('Stream protocol error', errors.join(' '), 'warning'),
       onHealth: (health) => this.renderStreamHealth(health),
-      onQueuePressure: (dropped) => {
-        this.browserQueueDropped = dropped;
-        setText('health-dropped', dropped);
-      },
       onReconnectExhausted: () => this.setStreamState('Reconnect limit reached', 'failure'),
     });
     this.streamClient.start();
@@ -2196,7 +2191,7 @@ export class WorkbenchController {
 
   private startBrowserDemo(): void {
     this.stopStreams(false);
-    this.browserQueueDropped = 0;
+    let demoQueueDrops = 0;
     this.browserHealth = new StreamHealthMonitor({
       staleAfterMs: 2_500,
       disconnectedAfterMs: 7_500,
@@ -2212,10 +2207,10 @@ export class WorkbenchController {
       if (event.type === 'message') {
         this.browserHealth?.observe(event.message);
         this.observeStreamMessage(event.message);
-        this.renderStreamHealth(this.browserHealth?.snapshot() ?? []);
+        this.renderStreamHealth(this.browserHealth?.snapshot() ?? [], demoQueueDrops);
       } else if (event.type === 'queue-pressure') {
-        this.browserQueueDropped = event.totalDropped;
-        this.renderStreamHealth(this.browserHealth?.snapshot() ?? []);
+        demoQueueDrops = event.totalDropped;
+        this.renderStreamHealth(this.browserHealth?.snapshot() ?? [], demoQueueDrops);
       } else if (event.type === 'disconnect') {
         this.setStreamState(`Injected disconnect | retry ${event.reconnectAfterMs} ms`, 'warning');
       } else if (event.type === 'complete') {
@@ -2239,7 +2234,7 @@ export class WorkbenchController {
     }
   }
 
-  private renderStreamHealth(health: readonly SourceHealth[]): void {
+  private renderStreamHealth(health: readonly SourceHealth[], demoQueueDrops?: number): void {
     setText('health-sources', health.length);
     setText(
       'health-messages',
@@ -2247,7 +2242,7 @@ export class WorkbenchController {
     );
     setText(
       'health-dropped',
-      this.browserQueueDropped +
+      demoQueueDrops ??
         health.reduce(
           (sum, source) => sum + source.localDroppedMessages + source.remoteDroppedMessages,
           0,
@@ -2279,7 +2274,6 @@ export class WorkbenchController {
     this.browserDemo?.stop();
     this.browserDemo = undefined;
     this.browserHealth = undefined;
-    this.browserQueueDropped = 0;
     byId<HTMLButtonElement>('stream-disconnect').disabled = true;
     this.setStreamState('Disconnected', 'unknown');
     if (announce) this.announce('Streaming disconnected.');

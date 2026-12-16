@@ -47,6 +47,7 @@ The v2.2 catalog also labels release-required cases as `Linked` or `Pending`. `L
 | v2.2 data boundary                   | FDW-BND-001..003                   | TC-BND-001..004, TC-INV-006, 014                   | temporal, investigation, campaign, browser      |
 | v2.2 accessibility                   | FDW-SEC-010..011                   | TC-INV-013, TC-TACC-001..003                       | `tests/accessibility`, `tests/browser`          |
 | v2.2 offline browser assurance       | FDW-CM-011..012                    | TC-TOFF-001..003                                   | browser and Vite build evidence                 |
+| Streaming and reconnect              | FDW-STR-005..006                   | TC-STR-012..015                                    | streaming, browser                              |
 
 The integrated v2 selected-window cases verify the production data path, counts, identities, uncertainty, and the v2.2 evidence gate. They do not establish episode or full-stream learned-model performance. Full-stream false-alarm, onset, delay, phase, duration, and recovery evaluation is deferred to v2.3 and must remain separate from the v2.2 selected-window claim.
 

@@ -54,6 +54,7 @@ const DEFAULT_SOURCES: SyntheticStreamSource[] = [
 export class BrowserDemoAdapter {
   private readonly options: BrowserDemoOptions;
   private readonly listeners = new Set<DemoAdapterListener>();
+  private readonly dropsBySource = new Map<string, number>();
   private random: () => number;
   private injector: CommunicationFaultInjector;
   private queue: BoundedQueue<ScheduledStreamDelivery>;
@@ -116,6 +117,7 @@ export class BrowserDemoAdapter {
       return;
     }
     this.running = true;
+    this.dropsBySource.clear();
     this.clearDelayedDeliveries();
     this.completionPending = false;
     this.random = createSeededRandom(this.options.seed);
@@ -260,17 +262,17 @@ export class BrowserDemoAdapter {
   }
 
   private createHeartbeat(state: SourceState): HeartbeatMessage {
-    const snapshot = this.queue.snapshot();
+    const droppedMessages = this.dropsBySource.get(state.source.sourceId) ?? 0;
     return {
       protocolVersion: STREAM_PROTOCOL_VERSION,
       type: 'heartbeat',
       sourceId: state.source.sourceId,
       sequence: state.sequence,
       timestamp: this.timestampFor(state.sampleIndex),
-      status: snapshot.totalDropped > 0 ? 'degraded' : 'nominal',
+      status: droppedMessages > 0 ? 'degraded' : 'nominal',
       uptimeMs: Date.now() - this.startedAt,
-      queueDepth: snapshot.depth,
-      droppedMessages: snapshot.totalDropped,
+      queueDepth: this.queue.length,
+      droppedMessages,
     };
   }
 
@@ -287,6 +289,8 @@ export class BrowserDemoAdapter {
   private enqueue(delivery: ScheduledStreamDelivery): void {
     const result = this.queue.push(delivery);
     if (result.dropped !== undefined) {
+      const sourceId = result.dropped.message.sourceId;
+      this.dropsBySource.set(sourceId, (this.dropsBySource.get(sourceId) ?? 0) + 1);
       this.emit({
         type: 'queue-pressure',
         totalDropped: result.totalDropped,

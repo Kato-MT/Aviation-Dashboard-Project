@@ -298,11 +298,19 @@
         "TC-STR-009",
         "TC-STR-010",
         "TC-STR-011",
+        "TC-STR-012",
+        "TC-STR-013",
+        "TC-STR-014",
+        "TC-STR-015",
         "TC-STR-016",
         "TC-STR-017",
         "TC-STR-021"
       ],
-      "evidencePaths": ["tests/streaming"]
+      "evidencePaths": [
+        "tests/streaming",
+        "tests/browser/stream-drops.spec.ts",
+        "tests/browser/stream-reconnect.spec.ts"
+      ]
     },
     {
       "area": "learned-baseline",
