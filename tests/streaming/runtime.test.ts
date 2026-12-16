@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BoundedExponentialBackoff } from '../../src/streaming/backoff';
 import { BoundedQueue } from '../../src/streaming/boundedQueue';
 import { BrowserDemoAdapter, type DemoAdapterEvent } from '../../src/streaming/browserDemoAdapter';
+import type { CommunicationFaultScenario } from '../../src/streaming/faultInjection';
 import { StreamHealthMonitor } from '../../src/streaming/health';
 import { STREAM_PROTOCOL_VERSION, type StreamMessage } from '../../src/streaming/protocol';
 import {
@@ -122,6 +123,82 @@ describe('bounded streaming runtime', () => {
       messages.filter((event) => event.type === 'message' && event.message.type === 'end'),
     ).toHaveLength(2);
     expect(events.at(-1)).toEqual({ type: 'complete' });
+  });
+
+  function startFaultedDemo(samplesPerSource: number, scenario: CommunicationFaultScenario) {
+    vi.useFakeTimers();
+    const events: DemoAdapterEvent[] = [];
+    const adapter = new BrowserDemoAdapter({
+      seed: 7,
+      sampleIntervalMs: 10,
+      samplesPerSource,
+      heartbeatEvery: 10,
+      sources: [{ sourceId: 'alpha', profileId: 'fixed.synthetic.v1', phase: 0 }],
+      faultPlan: { seed: 7, scenarios: [scenario] },
+    });
+    adapter.subscribe((event) => events.push(event));
+    adapter.start();
+    return { adapter, events };
+  }
+
+  it.each([5, 15])('TC-STR-021 cancels delayed demo deliveries at %d ms', (stopAtMs) => {
+    const { adapter, events } = startFaultedDemo(1, {
+      id: 'latency',
+      enabled: true,
+      startAtMessage: 0,
+      every: 1,
+      value: 200,
+    });
+    vi.advanceTimersByTime(stopAtMs);
+    expect(events).toHaveLength(0);
+
+    adapter.stop();
+    adapter.stop();
+    vi.advanceTimersByTime(300);
+
+    expect(events).toMatchObject([
+      { type: 'message', message: { type: 'end', reason: 'operator_stop' } },
+    ]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  const holdFirstSample = {
+    id: 'reorder',
+    enabled: true,
+    startAtMessage: 1,
+    endAtMessage: 1,
+  } satisfies CommunicationFaultScenario;
+
+  it('TC-STR-021 discards telemetry held for reordering on operator stop', () => {
+    const { adapter, events } = startFaultedDemo(3, holdFirstSample);
+    vi.advanceTimersByTime(15);
+    expect(events).toMatchObject([{ type: 'message', message: { type: 'hello' } }]);
+
+    adapter.stop();
+    adapter.stop();
+    vi.advanceTimersByTime(50);
+
+    expect(events).toMatchObject([
+      { type: 'message', message: { type: 'hello' } },
+      { type: 'message', message: { type: 'end', reason: 'operator_stop' } },
+    ]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('TC-STR-021 delivers the held sample on normal completion', () => {
+    const { events } = startFaultedDemo(3, holdFirstSample);
+    vi.advanceTimersByTime(50);
+
+    const samples = events.flatMap((event) =>
+      event.type === 'message' && event.message.type === 'telemetry'
+        ? [event.message.sequence]
+        : [],
+    );
+    expect(samples).toEqual([2, 3, 1]);
+    const end = events.find((event) => event.type === 'message' && event.message.type === 'end');
+    expect(end).toMatchObject({ message: { reason: 'complete' } });
+    expect(events.at(-1)).toEqual({ type: 'complete' });
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('restarts browser demo runs from the same deterministic seed', () => {
