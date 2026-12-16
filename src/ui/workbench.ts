@@ -11,6 +11,16 @@ import {
 } from '../campaign';
 import { CampaignCancelledError, TemporalCampaignBrowserClient } from '../campaign/browserClient';
 import {
+  BOOKMARK_FILENAME,
+  INTERVAL_BOOKMARK_FILENAME,
+  INTERVAL_BOOKMARK_SCHEMA,
+  checkMonitorBookmark,
+  createIntervalBookmark,
+  createMonitorBookmark,
+  readMonitorBookmark,
+  type IntervalIndices,
+} from './monitorBookmark';
+import {
   APPLICATION_VERSION,
   DEFAULT_INPUT_LIMITS,
   analyzeTelemetryRun,
@@ -65,6 +75,8 @@ import {
   type TemporalScenario,
 } from '../temporal';
 import { createVerificationRun } from '../verification';
+import { profileMeasurement } from '../core/measurement';
+import { monitorChannels, renderMonitorReading } from './monitorMeasurements';
 import { TelemetryCharts } from './charts';
 import { byId, downloadText, formatNumber, formatObserved, setText, slug } from './dom';
 import { generateSyntheticDocument } from './generate';
@@ -207,6 +219,8 @@ export class WorkbenchController {
   private candidate: CapturedRun | undefined;
   private verification: VerificationRun | undefined;
   private replayIndex = 0;
+  private bookmarkGeneration = 0;
+  private bookmarkViewRevision = 0;
   private replayTimer: ReturnType<typeof setInterval> | undefined;
   private streamClient: ReconnectingStreamClient | undefined;
   private browserDemo: BrowserDemoAdapter | undefined;
@@ -293,6 +307,38 @@ export class WorkbenchController {
     byId<HTMLButtonElement>('replay-start').addEventListener('click', () => this.startReplay());
     byId<HTMLButtonElement>('replay-pause').addEventListener('click', () => this.stopReplay());
     byId<HTMLButtonElement>('replay-reset').addEventListener('click', () => this.setReplayIndex(0));
+    byId('monitor-bookmark-save').addEventListener('click', () => void this.saveBookmark());
+    byId('monitor-axis').addEventListener('change', () => this.bookmarkViewRevision++);
+    byId('monitor-intervals')
+      .querySelector('summary')!
+      .addEventListener('click', () => this.bookmarkViewRevision++);
+    byId('monitor-interval-list').addEventListener('click', (event) => {
+      const button = event.target instanceof HTMLButtonElement ? event.target : undefined;
+      if (button?.hasAttribute('data-interval-comparison')) this.bookmarkViewRevision++;
+      if (button?.hasAttribute('data-interval-bookmark-save')) {
+        void this.saveBookmark({
+          startIndex: Number(button.dataset.startIndex),
+          endIndex: Number(button.dataset.endIndex),
+        });
+        return;
+      }
+      if (!button?.dataset.intervalEndpoint) return;
+      this.stopReplay();
+      this.setReplayIndex(Number(button.dataset.sampleIndex));
+      this.announce(
+        `Selected record ${this.replayIndex + 1} at the interval ${button.dataset.intervalEndpoint}.`,
+      );
+    });
+    const bookmarkFile = byId<HTMLInputElement>('monitor-bookmark-file');
+    byId('monitor-bookmark-open').addEventListener('click', () => {
+      this.bookmarkGeneration++;
+      bookmarkFile.click();
+    });
+    bookmarkFile.addEventListener('change', () => {
+      const file = bookmarkFile.files?.[0];
+      bookmarkFile.value = '';
+      if (file) void this.openBookmark(file);
+    });
     byId<HTMLInputElement>('replay-slider').addEventListener('input', (event) => {
       this.stopReplay();
       this.setReplayIndex(Number((event.currentTarget as HTMLInputElement).value));
@@ -422,6 +468,7 @@ export class WorkbenchController {
       panel.classList.toggle('active', active);
       panel.hidden = !active;
     }
+    if (view === 'monitor') this.charts.resize();
   }
 
   private async loadIncludedBaseline(initial: boolean): Promise<void> {
@@ -613,7 +660,12 @@ export class WorkbenchController {
       this.setRunStatus('warning', `${analysis.findings.length} findings`);
     else this.setRunStatus('nominal', 'Nominal run');
 
-    this.charts.setRun(run.samples, analysis.findings);
+    this.charts.setRun(
+      run,
+      analysis.findings,
+      this.activeProfile,
+      !run.fatal && !!this.bookmarkFormat(),
+    );
     this.replayIndex = Math.min(this.replayIndex, Math.max(0, run.samples.length - 1));
     this.updateReplayControls();
     this.setReplayIndex(this.replayIndex);
@@ -658,10 +710,119 @@ export class WorkbenchController {
     byId<HTMLButtonElement>('replay-pause').disabled = !enabled;
     byId<HTMLButtonElement>('replay-reset').disabled = !enabled;
     byId<HTMLSelectElement>('replay-speed').disabled = !enabled;
+    const bookmarkable = enabled && !this.currentRun?.fatal && !!this.bookmarkFormat();
+    this.bookmarkGeneration++;
+    byId<HTMLButtonElement>('monitor-bookmark-save').disabled = !bookmarkable;
+    byId<HTMLButtonElement>('monitor-bookmark-open').disabled = !bookmarkable;
+    setText(
+      'monitor-bookmark-status',
+      bookmarkable
+        ? 'To reopen a bookmark, load the same telemetry file and profile first.'
+        : 'Load CSV or JSON telemetry with accepted observations to use a bookmark.',
+    );
     setText('replay-position', `${enabled ? this.replayIndex + 1 : 0} / ${length}`);
   }
 
-  private setReplayIndex(index: number): void {
+  private bookmarkFormat() {
+    const format = this.currentInputFormat;
+    return format === 'csv' || format === 'json' ? format : undefined;
+  }
+
+  private async saveBookmark(interval?: IntervalIndices): Promise<void> {
+    const run = this.currentRun,
+      profile = this.activeProfile,
+      format = this.bookmarkFormat();
+    if (!run || !format) return;
+    const generation = ++this.bookmarkGeneration;
+    try {
+      const bookmark = interval
+        ? await createIntervalBookmark(
+            run,
+            profile,
+            format,
+            this.replayIndex,
+            this.charts.axisMode,
+            interval,
+          )
+        : await createMonitorBookmark(run, profile, format, this.replayIndex, this.charts.axisMode);
+      if (
+        generation !== this.bookmarkGeneration ||
+        run !== this.currentRun ||
+        profile !== this.activeProfile
+      )
+        return;
+      downloadText(
+        interval ? INTERVAL_BOOKMARK_FILENAME : BOOKMARK_FILENAME,
+        JSON.stringify(bookmark, null, 2) + '\n',
+        'application/json',
+      );
+      setText(
+        'monitor-bookmark-status',
+        interval
+          ? `Interval bookmark downloaded for records ${interval.startIndex + 1} and ${interval.endIndex + 1}, with cursor at record ${bookmark.sampleIndex + 1}.`
+          : `Bookmark downloaded for observation ${bookmark.sampleIndex + 1}.`,
+      );
+    } catch (error) {
+      if (generation === this.bookmarkGeneration)
+        setText(
+          'monitor-bookmark-status',
+          error instanceof Error ? error.message : 'Bookmark could not be saved.',
+        );
+    }
+  }
+
+  private async openBookmark(file: File): Promise<void> {
+    const run = this.currentRun,
+      profile = this.activeProfile,
+      format = this.bookmarkFormat();
+    if (!run || !format) return;
+    const generation = ++this.bookmarkGeneration;
+    const viewRevision = this.bookmarkViewRevision;
+    try {
+      const bookmark = await readMonitorBookmark(file);
+      if (generation !== this.bookmarkGeneration) return;
+      await checkMonitorBookmark(bookmark, run, profile, format);
+      if (
+        generation !== this.bookmarkGeneration ||
+        run !== this.currentRun ||
+        profile !== this.activeProfile
+      )
+        return;
+      if (bookmark.schema === INTERVAL_BOOKMARK_SCHEMA) {
+        if (viewRevision !== this.bookmarkViewRevision)
+          throw new Error(
+            'Replay changed while the interval bookmark was opening. Open it again to restore the comparison.',
+          );
+        if (!this.charts.hasRankedInterval(bookmark.startIndex, bookmark.endIndex))
+          throw new Error('The bookmarked interval is outside the current ranked list.');
+      }
+      this.stopReplay();
+      this.charts.useAxis(bookmark.axis);
+      this.setReplayIndex(bookmark.sampleIndex);
+      if (bookmark.schema === INTERVAL_BOOKMARK_SCHEMA) {
+        this.charts.revealInterval(bookmark.endIndex);
+        setText(
+          'monitor-bookmark-status',
+          `Restored interval comparison for records ${bookmark.startIndex + 1} and ${bookmark.endIndex + 1}, with cursor at record ${bookmark.sampleIndex + 1}.`,
+        );
+        return;
+      }
+      setText(
+        'monitor-bookmark-status',
+        `Restored observation ${bookmark.sampleIndex + 1} in ${bookmark.axis === 'elapsed' ? 'elapsed time' : 'replay order'}.`,
+      );
+      byId('replay-slider').focus({ preventScroll: true });
+    } catch (error) {
+      if (generation === this.bookmarkGeneration)
+        setText(
+          'monitor-bookmark-status',
+          error instanceof Error ? error.message : 'Bookmark could not be opened.',
+        );
+    }
+  }
+
+  private setReplayIndex(index: number, fromPlayback = false): void {
+    if (!fromPlayback) this.bookmarkViewRevision++;
     const samples = this.currentRun?.samples ?? [];
     if (samples.length === 0) {
       this.replayIndex = 0;
@@ -684,7 +845,7 @@ export class WorkbenchController {
       if (this.replayIndex >= last) {
         this.stopReplay();
         this.announce('Replay complete.');
-      } else this.setReplayIndex(this.replayIndex + 1);
+      } else this.setReplayIndex(this.replayIndex + 1, true);
     }, interval);
     this.announce('Replay started.');
   }
@@ -696,19 +857,10 @@ export class WorkbenchController {
 
   private renderCurrentSample(sample?: TelemetrySample): void {
     const selected = sample ?? this.currentRun?.samples[this.replayIndex];
-    const altitude = selected?.measurements.altitude;
-    const speed = selected?.measurements.speed ?? selected?.measurements.airspeed;
-    const fuel = selected?.measurements.fuel;
     setText('sample-time', selected?.originalTimestamp ?? selected?.timestamp ?? 'No reading');
-    setText('reading-altitude', formatNumber(altitude, 0));
-    setText('reading-speed', formatNumber(speed, 1));
-    setText('reading-fuel', formatNumber(fuel, 1));
-    setText('chart-altitude-value', `${formatNumber(altitude, 0)} ft`);
-    setText('chart-speed-value', `${formatNumber(speed, 1)} kt`);
-    setText('chart-fuel-value', `${formatNumber(fuel, 1)} %`);
-    byId<HTMLMeterElement>('meter-altitude').value = altitude ?? 0;
-    byId<HTMLMeterElement>('meter-speed').value = speed ?? 0;
-    byId<HTMLMeterElement>('meter-fuel').value = fuel ?? 0;
+    setText('sample-source', selected ? `Source · ${selected.sourceId}` : '');
+    for (const channel of monitorChannels)
+      renderMonitorReading(selected, this.activeProfile, channel);
     const quality = byId('sample-quality');
     if (!selected) {
       quality.dataset.quality = 'unknown';
@@ -716,11 +868,18 @@ export class WorkbenchController {
       this.renderModelScore();
       return;
     }
+    const limited = Object.values(this.activeProfile.channels).some(
+      (channel) => channel.required && profileMeasurement(selected, channel).status !== 'available',
+    );
     const suspect = selected.qualityFlags.some((flag) =>
       ['suspect', 'stale', 'quarantined'].includes(flag),
     );
-    quality.dataset.quality = suspect ? 'warning' : 'good';
-    quality.textContent = suspect ? `Review: ${selected.qualityFlags.join(', ')}` : 'Valid sample';
+    quality.dataset.quality = suspect || limited ? 'warning' : 'good';
+    quality.textContent = suspect
+      ? `Review: ${selected.qualityFlags.join(', ')}`
+      : limited
+        ? 'Review channels'
+        : 'Valid sample';
     this.renderModelScore(selected.measurements);
   }
 
@@ -847,8 +1006,9 @@ export class WorkbenchController {
         row.tabIndex = 0;
         row.title = 'Press Enter to jump to this sample in Monitor.';
         const jump = () => {
-          this.setReplayIndex(finding.sampleIndex!);
           this.openView('monitor');
+          this.setReplayIndex(finding.sampleIndex!);
+          byId('replay-slider').focus({ preventScroll: true });
         };
         row.addEventListener('dblclick', jump);
         row.addEventListener('keydown', (event) => {

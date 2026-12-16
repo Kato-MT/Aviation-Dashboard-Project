@@ -159,6 +159,14 @@ The browser layer renders five views from immutable application state:
 
 All status is represented with text and icons in addition to color. Controls expose accessible names and keyboard behavior. A failed load clears or replaces incompatible current state so prior results cannot be mistaken for the new file.
 
+#### Monitor display and replay
+
+A source-local trace uses the channel named by the selected profile and checks its recorded unit exactly. Missing or incompatible readings interrupt that trace. A quarantined source row interrupts its own trace, and an unassigned rejected row can interrupt every source. Monitor can still show the original number and its recorded unit beside a hidden gauge. Display eligibility is separate from the deterministic rule engine and the existing pointwise preview.
+
+Elapsed coordinates use signed millisecond differences from the source's first accepted record. Charts bound the number of plotted points and retain extrema. The cursor always refers to an original accepted record. Intervals connect adjacent accepted records in the same source with a positive duration. The endpoints are observations, with no inference about intervening data.
+
+Local JSON bookmarks contain a version, hashes, an observation index, the axis and, for interval bookmarks, two endpoint indices. Opening a bookmark checks the dataset digest, adapter, profile, interpretation and selected indices before changing the view. The hashes detect mismatch and do not authenticate the sender.
+
 ### 8. Exports
 
 JSON verification reports and CSV findings are versioned evidence artifacts. They exclude uploaded source samples by default. A source-data export requires a separate explicit user choice and is clearly labeled.

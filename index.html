@@ -244,26 +244,57 @@
                   >Unknown</span
                 >
               </div>
+              <p id="sample-source" class="monitor-source"></p>
               <dl class="reading-list">
                 <div>
                   <dt>Altitude</dt>
-                  <dd><strong id="reading-altitude">---</strong> <span>ft</span></dd>
+                  <dd>
+                    <strong id="reading-altitude">---</strong>
+                    <span id="reading-altitude-unit"></span>
+                  </dd>
+                  <dd class="reading-note" id="reading-altitude-note" hidden></dd>
                   <dd class="reading-meter">
-                    <meter id="meter-altitude" min="0" max="50000" value="0">0</meter>
+                    <meter
+                      hidden
+                      aria-label="Altitude"
+                      id="meter-altitude"
+                      min="0"
+                      max="50000"
+                      value="0"
+                    >
+                      0
+                    </meter>
                   </dd>
                 </div>
                 <div>
                   <dt>Airspeed</dt>
-                  <dd><strong id="reading-speed">---</strong> <span>kt</span></dd>
+                  <dd>
+                    <strong id="reading-speed">---</strong> <span id="reading-speed-unit"></span>
+                  </dd>
+                  <dd class="reading-note" id="reading-speed-note" hidden></dd>
                   <dd class="reading-meter">
-                    <meter id="meter-speed" min="0" max="700" value="0">0</meter>
+                    <meter
+                      hidden
+                      aria-label="Airspeed"
+                      id="meter-speed"
+                      min="0"
+                      max="700"
+                      value="0"
+                    >
+                      0
+                    </meter>
                   </dd>
                 </div>
                 <div>
                   <dt>Fuel</dt>
-                  <dd><strong id="reading-fuel">---</strong> <span>%</span></dd>
+                  <dd>
+                    <strong id="reading-fuel">---</strong> <span id="reading-fuel-unit"></span>
+                  </dd>
+                  <dd class="reading-note" id="reading-fuel-note" hidden></dd>
                   <dd class="reading-meter">
-                    <meter id="meter-fuel" min="0" max="100" value="0">0</meter>
+                    <meter hidden aria-label="Fuel" id="meter-fuel" min="0" max="100" value="0">
+                      0
+                    </meter>
                   </dd>
                 </div>
               </dl>
@@ -286,40 +317,105 @@
           </aside>
 
           <div class="chart-stack">
+            <div class="panel compact-panel clock-controls">
+              <label for="monitor-axis">Chart axis</label>
+              <select id="monitor-axis" aria-describedby="monitor-clock-status" disabled>
+                <option value="order">Replay order</option>
+                <option value="elapsed">Elapsed time</option>
+              </select>
+              <p id="monitor-clock-status">Load a run to inspect its chart axis.</p>
+              <p id="monitor-clock-position" hidden></p>
+              <div
+                id="monitor-bookmark-controls"
+                class="button-row"
+                role="group"
+                aria-label="Replay bookmark"
+              >
+                <button id="monitor-bookmark-save" class="button secondary" type="button" disabled>
+                  Save bookmark
+                </button>
+                <button id="monitor-bookmark-open" class="button secondary" type="button" disabled>
+                  Open bookmark
+                </button>
+                <input
+                  id="monitor-bookmark-file"
+                  type="file"
+                  accept=".json,application/json"
+                  hidden
+                />
+              </div>
+              <p id="monitor-bookmark-status" role="status">Load telemetry to use a bookmark.</p>
+            </div>
+            <details class="panel compact-panel monitor-intervals" id="monitor-intervals">
+              <summary>Largest observed intervals</summary>
+              <p id="monitor-interval-summary">Load a run to inspect its intervals.</p>
+              <ol id="monitor-interval-list"></ol>
+            </details>
+            <details class="trace-guide">
+              <summary>How to read the charts</summary>
+              <p>
+                The white ring marks the selected compatible reading. Red dots mark samples where a
+                numeric rule reported a finding for this channel. Each sample counts once, even when
+                several rules flagged it. A gap breaks the line.
+              </p>
+              <p>
+                Each overview shows up to 2,000 readings per source and channel. Longer traces
+                retain the lowest and highest readings in each group along the chosen axis. The
+                counts show how many readings, finding points and continuous segments the overview
+                includes. Scrub to a sample or select a finding in Diagnostics to see its exact
+                reading.
+              </p>
+              <p>
+                Elapsed time uses the first timestamp of the selected source as its origin. The axis
+                resolves milliseconds. Finer original timestamps can share one position. Dots show
+                observations. On both axes, lines connect readings within the profile cadence limit
+                and break at equal or backward clock steps. With no cadence limit the chart shows
+                dots alone. Scrubbing always follows the stored record order.
+              </p>
+            </details>
             <section class="panel chart-panel">
+              <p class="eyebrow" id="trace-altitude-source">Selected source</p>
               <div class="panel-heading">
-                <div>
-                  <p class="eyebrow">Channel ALTITUDE_FT</p>
-                  <h2>Altitude</h2>
-                </div>
+                <h2>Altitude</h2>
                 <strong id="chart-altitude-value">---</strong>
               </div>
               <div class="chart-wrapper">
-                <canvas id="chart-altitude" aria-label="Altitude over time" role="img"></canvas>
+                <canvas
+                  id="chart-altitude"
+                  aria-describedby="trace-altitude-source chart-altitude-value monitor-clock-status monitor-clock-position"
+                  aria-label="Altitude over time"
+                  role="img"
+                ></canvas>
               </div>
             </section>
             <section class="panel chart-panel">
+              <p class="eyebrow" id="trace-speed-source">Selected source</p>
               <div class="panel-heading">
-                <div>
-                  <p class="eyebrow">Channel AIRSPEED_KTS</p>
-                  <h2>Airspeed</h2>
-                </div>
+                <h2>Airspeed</h2>
                 <strong id="chart-speed-value">---</strong>
               </div>
               <div class="chart-wrapper">
-                <canvas id="chart-speed" aria-label="Airspeed over time" role="img"></canvas>
+                <canvas
+                  id="chart-speed"
+                  aria-describedby="trace-speed-source chart-speed-value monitor-clock-status monitor-clock-position"
+                  aria-label="Airspeed over time"
+                  role="img"
+                ></canvas>
               </div>
             </section>
             <section class="panel chart-panel">
+              <p class="eyebrow" id="trace-fuel-source">Selected source</p>
               <div class="panel-heading">
-                <div>
-                  <p class="eyebrow">Channel FUEL_PCT</p>
-                  <h2>Fuel level</h2>
-                </div>
+                <h2>Fuel level</h2>
                 <strong id="chart-fuel-value">---</strong>
               </div>
               <div class="chart-wrapper">
-                <canvas id="chart-fuel" aria-label="Fuel level over time" role="img"></canvas>
+                <canvas
+                  id="chart-fuel"
+                  aria-describedby="trace-fuel-source chart-fuel-value monitor-clock-status monitor-clock-position"
+                  aria-label="Fuel level over time"
+                  role="img"
+                ></canvas>
               </div>
             </section>
           </div>

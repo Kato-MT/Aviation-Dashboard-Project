@@ -49,6 +49,8 @@ The v2.2 catalog also labels release-required cases as `Linked` or `Pending`. `L
 | v2.2 offline browser assurance       | FDW-CM-011..012                    | TC-TOFF-001..003                                   | browser and Vite build evidence                 |
 | Streaming and reconnect              | FDW-STR-005..006                   | TC-STR-012..015                                    | streaming, browser                              |
 | Import validation                    | FDW-ING-017..018                   | TC-JSON-010, TC-CSV-021                            | core, integration                               |
+| Monitor and replay                   | FDW-UI-011..016                    | TC-RULE-024, TC-UI-018..023                        | core, browser                                   |
+| Interval bookmarks                   | FDW-UI-017                         | TC-UI-024                                          | browser                                         |
 
 The integrated v2 selected-window cases verify the production data path, counts, identities, uncertainty, and the v2.2 evidence gate. They do not establish episode or full-stream learned-model performance. Full-stream false-alarm, onset, delay, phase, duration, and recovery evaluation is deferred to v2.3 and must remain separate from the v2.2 selected-window claim.
 

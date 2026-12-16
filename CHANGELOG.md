@@ -4,6 +4,11 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+### Added
+
+- Save and reopen a selected interval with both endpoints, cursor and chart axis.
+- Inspect exact profile-compatible readings, elapsed gaps, local replay bookmarks and source-specific intervals in Monitor.
+
 ### Fixed
 
 - Reject ambiguous JSON times and quarantine uneven CSV rows before mapping their fields.

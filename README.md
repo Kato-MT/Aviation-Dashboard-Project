@@ -94,6 +94,14 @@ Open the local URL printed by Vite. The application has no runtime CDN dependenc
 
 The workbench enforces a 10 MiB upload limit and a 250,000-sample limit with explicit errors.
 
+### Review a replay in Monitor
+
+Open a synthetic CSV or a telemetry.v1 JSON file. Use **Chart axis** to switch between replay order and elapsed time from the selected source's first timestamp. Each step selects an actual record, even when times repeat or go backward. The charts show compatible values, including zero, and leave gaps where a reading is missing or its unit is incompatible. Diagnostics and the model preview can still evaluate the raw number. Check the units before interpreting a finding or score.
+
+Open **Largest observed intervals** to see the ten longest forward clock steps in that source. Choose **Start** or **End** to pause at an endpoint, or **Compare endpoint readings** to see both readings and the signed change. The workbench cannot infer conditions between records.
+
+Choose **Save bookmark** for the current observation, or **Save interval bookmark** in an open comparison. Keep the original telemetry separately. To resume, load the same file and profile, then choose **Open bookmark**. The saved cursor, chart axis and any selected interval return together. A mismatched file or bookmark leaves the open view intact.
+
 ## Architecture and assurance
 
 - [Architecture](docs/architecture.md)
