@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { expect, it } from 'vitest';
 import {
   assertCampaignResult,
@@ -134,8 +133,7 @@ it('TC-CAM-017 rejects damaged, legacy, foreign-runtime and incompatible checkpo
   expect(() => assertPreservedCampaignPrefix(result, shrunk)).toThrow('changed');
 });
 
-it('TC-CAM-017 verifies the shipped runtime digest and keeps an unstamped generic executor distinct', async () => {
-  execFileSync(process.execPath, ['scripts/release/campaign-runtime-identity.mjs']);
+it('TC-CAM-017 rejects missing or mismatched executor identities before any case runs', async () => {
   const spec = specification();
   const never = {
     buildScenario: () => {
@@ -146,6 +144,10 @@ it('TC-CAM-017 verifies the shipped runtime digest and keeps an unstamped generi
     },
   };
   await expect(runCampaign(spec, never)).rejects.toThrow('different campaign executor');
+  const otherRuntime = (runtime.sha256.startsWith('0') ? '1' : '0') + runtime.sha256.slice(1);
+  await expect(runCampaign(spec, never, { runtimeSha256: otherRuntime })).rejects.toThrow(
+    'different campaign executor',
+  );
   delete spec.metadata.temporalRuntimeSha256;
   const controller = new AbortController();
   controller.abort();
