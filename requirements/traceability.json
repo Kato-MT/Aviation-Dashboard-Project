@@ -24,13 +24,20 @@
     },
     {
       "area": "json-version-and-mapping",
-      "requirements": ["FDW-ING-004", "FDW-ING-005"],
-      "tests": ["TC-JSON-001", "TC-JSON-002", "TC-JSON-003", "TC-JSON-004", "TC-JSON-005"],
-      "evidencePaths": ["tests/core"]
+      "requirements": ["FDW-ING-004", "FDW-ING-005", "FDW-ING-017"],
+      "tests": [
+        "TC-JSON-001",
+        "TC-JSON-002",
+        "TC-JSON-003",
+        "TC-JSON-004",
+        "TC-JSON-005",
+        "TC-JSON-010"
+      ],
+      "evidencePaths": ["tests/core", "tests/browser"]
     },
     {
       "area": "invalid-values-and-quarantine",
-      "requirements": ["FDW-ING-006", "FDW-ING-007", "FDW-ING-009"],
+      "requirements": ["FDW-ING-006", "FDW-ING-007", "FDW-ING-009", "FDW-ING-018"],
       "tests": [
         "TC-CSV-007",
         "TC-CSV-008",
@@ -42,7 +49,8 @@
         "TC-CSV-014",
         "TC-CSV-015",
         "TC-CSV-016",
-        "TC-JSON-006"
+        "TC-JSON-006",
+        "TC-CSV-021"
       ],
       "evidencePaths": ["tests/core", "tests/integration"]
     },

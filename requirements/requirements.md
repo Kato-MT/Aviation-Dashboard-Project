@@ -24,6 +24,8 @@
 | FDW-ING-014 | v2.0    | Inputs above 250,000 samples shall be rejected with an explicit error.                                                                          |
 | FDW-ING-015 | v2.0    | Every run shall include an SHA-256 hash of the exact input bytes.                                                                               |
 | FDW-ING-016 | v2.0    | Duplicate source declarations and incompatible profile/schema combinations shall block analysis.                                                |
+| FDW-ING-017 | v2.2    | Validate explicit-zone Gregorian sample times, preserve original timestamps, and explain quarantined JSON rows.                                 |
+| FDW-ING-018 | v2.2    | Validate CSV field count before channel assignment and retain the physical line and ordered fields of each width failure.                       |
 
 ## Profiles and deterministic diagnostics
 

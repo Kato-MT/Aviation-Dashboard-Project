@@ -6,6 +6,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ### Fixed
 
+- Reject ambiguous JSON times and quarantine uneven CSV rows before mapping their fields.
 - Count queue losses once per source and keep the reconnect limit visible until an explicit restart.
 - Cancel delayed and held browser demo messages on Stop, including after the last sample is generated.
 - Reject simulator ports above 65535 before starting the WebSocket server.

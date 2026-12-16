@@ -107,8 +107,19 @@ function isProfileId(value: unknown): value is string {
   return typeof value === 'string' && getDetectionProfile(value) !== undefined;
 }
 
-function sourceProfileFromJson(text: string): DetectionProfile | undefined {
+function timestampPreview(value: unknown): string {
+  if (typeof value === 'string') {
+    return JSON.stringify(value.slice(0, 96)) + (value.length > 96 ? ' (truncated)' : '');
+  }
+  if (value === undefined) return 'missing';
+  if (value !== null && typeof value === 'object') return 'non-text value';
+  return String(value);
+}
+
+function sourceProfileFromJson(input: string | Uint8Array): DetectionProfile | undefined {
   try {
+    const text =
+      typeof input === 'string' ? input : new TextDecoder('utf-8', { fatal: true }).decode(input);
     const parsed = JSON.parse(text) as { profile?: { id?: unknown; version?: unknown } };
     if (!isProfileId(parsed.profile?.id)) return undefined;
     return getDetectionProfile(
@@ -416,7 +427,7 @@ export class WorkbenchController {
   private async loadIncludedBaseline(initial: boolean): Promise<void> {
     this.activeProfile = includedBaselineProfile;
     byId<HTMLSelectElement>('profile-select').value = includedBaselineProfile.id;
-    await this.loadText(baselineCsv, 'csv', 'Included 85-record synthetic baseline');
+    await this.loadSource(baselineCsv, 'csv', 'Included 85-record synthetic baseline');
     if (this.currentRun && this.currentAnalysis) {
       this.baseline = { run: this.currentRun, analysis: this.currentAnalysis };
       this.candidate = undefined;
@@ -439,7 +450,7 @@ export class WorkbenchController {
     this.activeProfile = profile;
     byId<HTMLSelectElement>('profile-select').value = profile.id;
     const generated = generateSyntheticDocument(profile);
-    await this.loadText(generated, 'generated', `${profile.label} generated run`);
+    await this.loadSource(generated, 'generated', `${profile.label} generated run`);
   }
 
   private async loadFile(file: File): Promise<void> {
@@ -452,9 +463,10 @@ export class WorkbenchController {
       return;
     }
     try {
-      const text = await file.text();
       const format: InputFormat = file.name.toLowerCase().endsWith('.json') ? 'json' : 'csv';
-      await this.loadText(text, format, file.name, true);
+      const source =
+        format === 'json' ? new Uint8Array(await file.arrayBuffer()) : await file.text();
+      await this.loadSource(source, format, file.name, true);
     } catch (error) {
       this.failLoad(
         'Upload failed',
@@ -463,8 +475,8 @@ export class WorkbenchController {
     }
   }
 
-  private async loadText(
-    text: string,
+  private async loadSource(
+    input: string | Uint8Array,
     format: InputFormat,
     label: string,
     alreadyPrepared = false,
@@ -475,17 +487,20 @@ export class WorkbenchController {
       if (format === 'csv') {
         this.activeProfile = includedBaselineProfile;
         byId<HTMLSelectElement>('profile-select').value = includedBaselineProfile.id;
-        run = await legacyCsvAdapter.parse(text, {
-          profileId: this.activeProfile.id,
-          profileVersion: this.activeProfile.version,
-        });
+        run = await legacyCsvAdapter.parse(
+          typeof input === 'string' ? input : new TextDecoder().decode(input),
+          {
+            profileId: this.activeProfile.id,
+            profileVersion: this.activeProfile.version,
+          },
+        );
       } else {
-        const declaredProfile = sourceProfileFromJson(text);
+        const declaredProfile = sourceProfileFromJson(input);
         if (declaredProfile) {
           this.activeProfile = declaredProfile;
           byId<HTMLSelectElement>('profile-select').value = declaredProfile.id;
         }
-        run = await versionedJsonAdapter.parse(text, {
+        run = await versionedJsonAdapter.parse(input, {
           profileId: this.activeProfile.id,
           profileVersion: this.activeProfile.version,
         });
@@ -493,7 +508,7 @@ export class WorkbenchController {
 
       this.currentRun = run;
       this.currentAnalysis = analyzeTelemetryRun(run, this.activeProfile);
-      this.currentSourceText = text;
+      this.currentSourceText = typeof input === 'string' ? input : undefined;
       this.currentInputFormat = format;
       this.replayIndex = 0;
       this.renderRun(label);
@@ -524,6 +539,7 @@ export class WorkbenchController {
 
   private prepareForLoad(): void {
     this.stopReplay();
+    byId('message-banner').hidden = true;
     this.currentRun = undefined;
     this.currentAnalysis = undefined;
     this.currentSourceText = undefined;
@@ -820,7 +836,11 @@ export class WorkbenchController {
       ruleCell.append(code);
       const locationCell = row.insertCell();
       locationCell.textContent = `${finding.sourceId}\n${finding.timestamp ?? `row ${finding.rowNumber ?? 'unknown'}`}`;
-      row.insertCell().textContent = formatObserved(finding.observedValue);
+      row.insertCell().textContent =
+        this.currentRun?.adapterId === 'versioned-json' &&
+        finding.ruleId === 'data.timestamp.invalid'
+          ? timestampPreview(finding.observedValue)
+          : formatObserved(finding.observedValue);
       row.insertCell().textContent = finding.expectedCondition;
       row.insertCell().textContent = finding.evidence.message;
       if (finding.sampleIndex !== undefined) {
@@ -855,7 +875,13 @@ export class WorkbenchController {
       const title = document.createElement('strong');
       title.textContent = `Row ${row.rowNumber} | ${row.issues.map((issue) => issue.code).join(', ')}`;
       const detail = document.createElement('p');
-      detail.textContent = row.issues.map((issue) => issue.message).join(' ');
+      detail.textContent = row.issues
+        .map((issue) => {
+          if (this.currentRun?.adapterId !== 'versioned-json' || issue.code !== 'INVALID_TIMESTAMP')
+            return issue.message;
+          return issue.message + ' Submitted timestamp: ' + timestampPreview(issue.observedValue);
+        })
+        .join(' ');
       article.append(title, detail);
       container.append(article);
     }

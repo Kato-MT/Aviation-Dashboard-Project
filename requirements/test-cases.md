@@ -26,6 +26,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-CSV-018  | File above 10 MiB is rejected before parsing.                                            |
 | TC-CSV-019  | Input above 250,000 samples is rejected explicitly.                                      |
 | TC-CSV-020  | Exactly 250,000 samples is handled according to the declared inclusive limit.            |
+| TC-CSV-021  | Verify CSV width, physical lines, mixed success and source opt-in evidence.              |
 | TC-JSON-001 | Supported versioned JSON normalizes successfully.                                        |
 | TC-JSON-002 | Unsupported major version blocks analysis.                                               |
 | TC-JSON-003 | Missing schema version blocks analysis.                                                  |
@@ -35,6 +36,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-JSON-007 | Hostile strings remain text in issue evidence.                                           |
 | TC-JSON-008 | Equivalent JSON and CSV produce equal canonical samples.                                 |
 | TC-JSON-009 | Equivalent JSON and CSV produce equal ordered findings.                                  |
+| TC-JSON-010 | Verify zoned clocks, calendar bounds, raw UTF-8 identity and row quarantine.             |
 | TC-PRO-001  | Included baseline profile accepts the included fixture.                                  |
 | TC-PRO-002  | Generic fixed-wing synthetic profile loads with declared version and channels.           |
 | TC-PRO-003  | Generic rotary-wing synthetic profile loads with declared version and channels.          |

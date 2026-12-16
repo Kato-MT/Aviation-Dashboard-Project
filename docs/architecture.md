@@ -36,11 +36,33 @@ The deterministic path is the authority. Experimental model output is an additio
 ### 1. External inputs
 
 - **Legacy CSV adapter:** preserves the included fixture and its exact field mapping.
-- **Versioned JSON adapter:** requires a supported schema version and explicit units.
+- **Versioned JSON adapter:** requires a supported schema version and explicit units. Monitor imports `telemetry.v1` sample timestamps with the calendar and clock rules below.
 - **Browser demo adapter:** produces protocol messages locally without a network dependency.
 - **WebSocket adapter:** accepts only the documented versioned message protocol.
 
 Adapters do not guess units, repair malformed values, or silently discard records. A mapping either declares the external field and unit or fails validation.
+
+#### Legacy CSV field counts and locations
+
+Legacy CSV adapter 2.1.0 checks each nonblank logical record against the number of header fields before assigning names. A wide or short record is quarantined with one recoverable `MALFORMED_CSV` issue. Diagnostics gives its physical start line and the actual and expected counts. Other full-width records continue through the usual value and unit checks.
+
+Named extra columns count toward the declared width. Supply an empty field explicitly for an optional sequence or note, or omit its column from the header for the entire file. A missing field in the middle of a numeric row can otherwise shift later values into plausible channels. Equal-width data still depends on the producer using the declared column order.
+
+The header and every retained record use one-based physical start lines. CRLF counts as one line break, and lone CR and LF each count as one. Blank records advance the source location. Quoted newlines remain in the field and advance the physical line. Elapsed CSV timestamps still use minutes and seconds.
+
+Standard diagnostic exports include counts and locations for width failures. Enabling **Include uploaded source data in JSON export** also includes the ordered decoded fields in `quarantinedRows[].raw.cells`. Quotes used as CSV syntax have already been decoded. Matched-width rows with value errors retain their existing named-field evidence.
+
+#### Telemetry sample timestamps
+
+JSON adapter 2.1.0 reads an explicit instant for every sample. Use a four-digit Gregorian calendar date, `T`, a 24-hour clock with seconds, and either `Z` or a numeric offset in `±HH:MM` form. Lowercase `t` and `z` and surrounding whitespace are accepted. Offset hours range from 00 to 23 and minutes from 00 to 59. `-00:00` gives the same known UTC instant as `Z` while preserving the original spelling.
+
+For example, `2026-12-02T07:00:00.123987-05:00` normalizes to `2026-12-02T12:00:00.123Z`. Fractions may have one or more digits. Short fractions are padded on the right, and digits beyond milliseconds are truncated. Each accepted sample keeps its original timestamp. Years 0000 through 9999 use proleptic Gregorian leap-year rules. When an offset carries the UTC date across these limits, the normalized string uses the signed six-digit UTC year returned by `toISOString()`, such as `-000001` or `+010000`.
+
+Date-only values, a local time without a zone, compact offsets such as `-0500`, impossible calendar dates, hour 24, and leap-second notation are quarantined. Earlier adapters delegated these strings to the host parser, which accepted some and could normalize them differently by time zone. Diagnostics identifies the sample row and reason. Correct the source clock or supply the known zone before reopening the file.
+
+A local JSON file must be valid UTF-8. A leading UTF-8 BOM is permitted. Provenance reports the byte count and SHA-256 of the original file, including any BOM, original line endings and non-ASCII content. A malformed UTF-8 document records its byte identity and blocks analysis. A programmatic string uses its UTF-8 encoding. An already-parsed object uses the adapter's stable JSON serialization. Offsets that describe the same instant may have different source-file digests.
+
+Legacy CSV uses elapsed minutes and seconds. The separate streaming envelope carries its own timestamp and the stream-health display uses receipt time. The campaign worker uses generated mission clocks.
 
 ### 2. Validation and normalization
 
