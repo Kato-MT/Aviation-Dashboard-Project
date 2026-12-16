@@ -137,7 +137,7 @@ export class BrowserDemoAdapter {
   }
 
   stop(): void {
-    if (!this.running) {
+    if (!this.running && !this.completionPending) {
       return;
     }
     this.running = false;
@@ -147,6 +147,8 @@ export class BrowserDemoAdapter {
     }
     this.clearDelayedDeliveries();
     this.completionPending = false;
+    // Discard telemetry held for reordering. Only normal completion should deliver it.
+    this.injector.flush();
     for (const state of this.states) {
       state.sequence += 1;
       const end: EndMessage = {
@@ -159,9 +161,6 @@ export class BrowserDemoAdapter {
         finalSequence: state.sequence,
       };
       this.inject(end);
-    }
-    for (const held of this.injector.flush()) {
-      this.enqueue(held);
     }
     this.flushQueue();
   }
