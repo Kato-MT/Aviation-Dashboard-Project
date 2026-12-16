@@ -7,25 +7,24 @@ import {
   type CampaignWorkerResponse,
 } from '../campaign/worker-protocol';
 import { campaignScenarioFromSpec, runCampaign } from '../campaign/runner';
+import { campaignPrefixDigest } from '../campaign/serialization';
+import temporalRuntime from '../campaign/temporalRuntime.json';
+import { generateCampaignInput } from '../campaign/temporalInput';
+import { fingerprintTemporalInput } from '../campaign/inputFingerprint';
 import type {
   BuiltCampaignScenario,
   CampaignDetection,
   CampaignEvaluation,
   CampaignExpectedDetection,
   CampaignProgress,
-  CampaignProfileSpec,
   CampaignResult,
-  CampaignScenarioVariation,
   CampaignSpec,
 } from '../campaign/types';
-import { generateTemporalScenario, getTemporalFaultDefinition } from '../temporal/generator';
 import type {
-  MissionPhase,
   TemporalFaultId,
   TemporalFaultLabel as GroundTruthFaultLabel,
   TemporalScenario,
 } from '../temporal/types';
-import { SUPPORTED_TEMPORAL_CAMPAIGN_PROFILE } from '../campaign/defaultTemporalCampaign';
 
 export type TemporalCampaignProgressCallback = (progress: CampaignProgress) => void;
 
@@ -33,6 +32,7 @@ export type TemporalCampaignExecutor = (
   spec: CampaignSpec,
   signal: AbortSignal,
   onProgress: TemporalCampaignProgressCallback,
+  previous?: CampaignResult,
 ) => Promise<CampaignResult>;
 
 function cancellationError(): Error {
@@ -51,55 +51,7 @@ function yieldToWorkerEventLoop(): Promise<void> {
   });
 }
 
-export class UnsupportedTemporalCampaignProfileError extends Error {
-  constructor(profile: CampaignProfileSpec) {
-    super(
-      `Unsupported temporal campaign profile '${profile.profileId}@${profile.profileVersion}'. ` +
-        `The synthetic temporal generator supports only '${SUPPORTED_TEMPORAL_CAMPAIGN_PROFILE.profileId}@${SUPPORTED_TEMPORAL_CAMPAIGN_PROFILE.profileVersion}'.`,
-    );
-    this.name = 'UnsupportedTemporalCampaignProfileError';
-  }
-}
-
-function requireSupportedProfile(profile: CampaignProfileSpec): void {
-  if (
-    profile.profileId !== SUPPORTED_TEMPORAL_CAMPAIGN_PROFILE.profileId ||
-    profile.profileVersion !== SUPPORTED_TEMPORAL_CAMPAIGN_PROFILE.profileVersion
-  ) {
-    throw new UnsupportedTemporalCampaignProfileError(profile);
-  }
-}
-
-const SUPPORTED_ONSET_PHASES = new Set<MissionPhase>([
-  'ground',
-  'takeoff',
-  'climb',
-  'cruise',
-  'descent',
-  'landing',
-]);
-
-function variationOnsetPhase(variation: CampaignScenarioVariation): MissionPhase {
-  if (!SUPPORTED_ONSET_PHASES.has(variation.onsetPhase as MissionPhase)) {
-    throw new Error(
-      `Unsupported temporal campaign onset phase '${variation.onsetPhase}' in variation '${variation.variationId}'.`,
-    );
-  }
-  return variation.onsetPhase as MissionPhase;
-}
-
-function generatorScenarioId(
-  scenarioId: string,
-  variation?: CampaignScenarioVariation,
-): TemporalFaultId | 'nominal' {
-  const requestedId = variation?.generatorScenarioId ?? scenarioId;
-  if (requestedId === 'nominal') return 'nominal';
-  const normalized = requestedId === 'sensor-lag' ? 'lag' : requestedId;
-  if (getTemporalFaultDefinition(normalized) === undefined) {
-    throw new Error(`Unsupported temporal campaign scenario '${requestedId}'.`);
-  }
-  return normalized as TemporalFaultId;
-}
+export { UnsupportedTemporalCampaignProfileError } from '../campaign/temporalInput';
 
 function modelLabelForFault(faultId: TemporalFaultId): TemporalLabel {
   return faultId === 'lag' ? 'sensor-lag' : faultId;
@@ -201,31 +153,30 @@ export async function executeTemporalCampaign(
   spec: CampaignSpec,
   signal: AbortSignal,
   onProgress: TemporalCampaignProgressCallback = () => undefined,
+  previous?: CampaignResult,
 ): Promise<CampaignResult> {
-  return runCampaign<TemporalScenario>(
-    spec,
+  const runtime = temporalRuntime.sha256;
+  if (
+    spec.metadata.temporalRuntimeSha256 !== undefined &&
+    spec.metadata.temporalRuntimeSha256 !== runtime
+  )
+    throw new Error('Campaign runtime identity differs from the current temporal executor.');
+  const boundSpec = { ...spec, metadata: { ...spec.metadata, temporalRuntimeSha256: runtime } };
+  const result = await runCampaign<TemporalScenario>(
+    boundSpec,
     {
       buildScenario: async (context): Promise<BuiltCampaignScenario<TemporalScenario>> => {
         if (context.caseIndex > 0) await yieldToWorkerEventLoop();
         requireActive(signal);
-        requireSupportedProfile(context.profile);
-        const variation = context.scenario.variation;
-        const input = generateTemporalScenario({
-          seed: context.seed,
-          scenarioId: generatorScenarioId(context.scenario.scenarioId, variation),
-          sampleCount: 180,
-          cadenceMs: 1_000,
-          startedAt: spec.createdAt,
-          ...(variation === undefined
-            ? {}
-            : {
-                severityScale: variation.severityScale,
-                durationScale: variation.durationScale,
-                onsetPhase: variationOnsetPhase(variation),
-              }),
-        });
+        const input = generateCampaignInput(
+          spec.createdAt,
+          context.profile,
+          context.scenario,
+          context.seed,
+        );
+        const inputFingerprint = await fingerprintTemporalInput(input);
         requireActive(signal);
-        return campaignScenarioFromSpec(input, context.scenario);
+        return { ...campaignScenarioFromSpec(input, context.scenario), inputFingerprint };
       },
       evaluateScenario: (scenario, context): CampaignEvaluation => {
         requireActive(signal);
@@ -237,8 +188,15 @@ export async function executeTemporalCampaign(
         return evaluation;
       },
     },
-    { signal, onProgress },
+    { signal, onProgress, runtimeSha256: runtime, ...(previous ? { previous } : {}) },
   );
+  if (result.status === 'cancelled') {
+    result.checkpoint = {
+      schemaVersion: 'campaign-checkpoint.v1',
+      contentSha256: await campaignPrefixDigest(result),
+    };
+  }
+  return result;
 }
 
 async function emptyCancelledResult(spec: CampaignSpec): Promise<CampaignResult> {
@@ -299,18 +257,25 @@ export function createTemporalCampaignWorkerHandler(
   };
 
   const run = async (
-    request: Extract<CampaignWorkerRequest, { type: 'campaign.run' }>,
+    request: Exclude<CampaignWorkerRequest, { type: 'campaign.cancel' }>,
     controller: AbortController,
   ): Promise<void> => {
     try {
-      const result = await executor(request.spec, controller.signal, (progress) => {
-        postMessage({
-          protocolVersion: CAMPAIGN_WORKER_PROTOCOL_VERSION,
-          type: 'campaign.progress',
-          requestId: request.requestId,
-          progress,
-        });
-      });
+      const previous = request.type === 'campaign.continue' ? request.result : undefined;
+      const spec = request.type === 'campaign.continue' ? request.result.spec : request.spec;
+      const result = await executor(
+        spec,
+        controller.signal,
+        (progress) => {
+          postMessage({
+            protocolVersion: CAMPAIGN_WORKER_PROTOCOL_VERSION,
+            type: 'campaign.progress',
+            requestId: request.requestId,
+            progress,
+          });
+        },
+        previous,
+      );
       if (result.status === 'cancelled') {
         postMessage({
           protocolVersion: CAMPAIGN_WORKER_PROTOCOL_VERSION,
@@ -328,7 +293,11 @@ export function createTemporalCampaignWorkerHandler(
         });
       }
     } catch (error) {
-      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      if (
+        request.type === 'campaign.run' &&
+        error instanceof Error &&
+        error.name === 'AbortError'
+      ) {
         const result = await emptyCancelledResult(request.spec);
         postMessage({
           protocolVersion: CAMPAIGN_WORKER_PROTOCOL_VERSION,
@@ -378,7 +347,9 @@ export function createTemporalCampaignWorkerHandler(
       }
       const controller = new AbortController();
       activeRequest = { requestId: message.requestId, controller };
-      void run(message, controller);
+      void run(message, controller).catch((error: unknown) =>
+        respondError(message.requestId, error),
+      );
     },
     activeRequestCount: () => (activeRequest === null ? 0 : 1),
   };

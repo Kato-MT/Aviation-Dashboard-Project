@@ -5,11 +5,15 @@ import temporalFaultArtifactRaw from '../../models/temporal_fault_model_v2.json?
 import { legacyCsvAdapter, versionedJsonAdapter } from '../adapters';
 import {
   buildDefaultTemporalCampaignSpec,
+  continuationProblem,
+  readCampaignResultFile,
   serializeCampaignResult,
   type CampaignProgress,
   type CampaignResult,
 } from '../campaign';
 import { CampaignCancelledError, TemporalCampaignBrowserClient } from '../campaign/browserClient';
+import temporalRuntime from '../campaign/temporalRuntime.json';
+import { bindCampaignComparison } from './campaignComparison';
 import {
   BOOKMARK_FILENAME,
   INTERVAL_BOOKMARK_FILENAME,
@@ -239,6 +243,8 @@ export class WorkbenchController {
   private investigationBaseline: CapturedInvestigationBaseline | undefined;
   private campaignResult: CampaignResult | undefined;
   private campaignRunning = false;
+  private campaignOpenGeneration = 0;
+  private campaignSource: { name: string; sha256: string } | 'continued' | undefined;
 
   async initialize(): Promise<void> {
     try {
@@ -456,9 +462,20 @@ export class WorkbenchController {
     byId<HTMLButtonElement>('campaign-cancel').addEventListener('click', () =>
       this.cancelTemporalCampaign(),
     );
+    byId<HTMLButtonElement>('campaign-continue').addEventListener('click', () => {
+      if (this.campaignResult) void this.runTemporalCampaign(this.campaignResult);
+    });
     byId<HTMLButtonElement>('campaign-export').addEventListener('click', () =>
       this.downloadCampaign(),
     );
+    const reportFile = byId<HTMLInputElement>('campaign-report-file');
+    byId<HTMLButtonElement>('campaign-open').addEventListener('click', () => reportFile.click());
+    reportFile.addEventListener('change', () => {
+      const file = reportFile.files?.[0];
+      reportFile.value = '';
+      if (file) void this.openCampaignReport(file);
+    });
+    bindCampaignComparison();
   }
 
   private openView(view: string): void {
@@ -1988,11 +2005,13 @@ export class WorkbenchController {
     return seeds;
   }
 
-  private async runTemporalCampaign(): Promise<void> {
+  private async runTemporalCampaign(previous?: CampaignResult): Promise<void> {
     if (this.campaignRunning) return;
+    if (previous && continuationProblem(previous, temporalRuntime.sha256)) return;
+    const previousSource = this.campaignSource;
     let spec;
     try {
-      spec = buildDefaultTemporalCampaignSpec(this.campaignSeeds());
+      spec = previous?.spec ?? buildDefaultTemporalCampaignSpec(this.campaignSeeds());
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Campaign configuration is invalid.';
       setText('campaign-status', 'Configuration error');
@@ -2002,26 +2021,40 @@ export class WorkbenchController {
     }
 
     this.campaignRunning = true;
-    this.campaignResult = undefined;
+    this.campaignOpenGeneration++;
+    setText('campaign-open-status', '');
+    byId<HTMLButtonElement>('campaign-open').disabled = true;
+    byId<HTMLButtonElement>('campaign-continue').disabled = true;
+    setText('campaign-continue-status', '');
+    if (!previous) this.campaignResult = undefined;
     byId<HTMLButtonElement>('campaign-run').disabled = true;
     byId<HTMLButtonElement>('campaign-cancel').disabled = false;
     byId<HTMLButtonElement>('campaign-export').disabled = true;
     const progress = byId<HTMLProgressElement>('campaign-progress');
     progress.max = spec.profiles.length * spec.scenarios.length * spec.seeds.length;
-    progress.value = 0;
-    setText('campaign-status', 'Running in worker');
-    setText('campaign-progress-label', `0 of ${progress.max} cases complete.`);
-    this.renderCampaignSummaryMessage(
-      'Campaign running',
-      'The interface remains available while the inline worker evaluates synthetic cases.',
-    );
+    progress.value = previous?.cases.length ?? 0;
+    setText('campaign-status', previous ? 'Continuing in worker' : 'Running in worker');
+    setText('campaign-progress-label', `${progress.value} of ${progress.max} cases committed.`);
+    if (previous)
+      setText(
+        'campaign-continue-status',
+        `Continuing ${previous.summary.remainingCases} remaining cases from the saved specification.`,
+      );
+    else
+      this.renderCampaignSummaryMessage(
+        'Campaign running',
+        'The interface remains available while the inline worker evaluates synthetic cases.',
+      );
 
     try {
-      const result = await this.campaignClient.run(spec, {
-        onProgress: (update) => this.renderCampaignProgress(update),
-      });
+      const options = {
+        onProgress: (update: CampaignProgress) => this.renderCampaignProgress(update),
+      };
+      const result = previous
+        ? await this.campaignClient.continue(previous, options)
+        : await this.campaignClient.run(spec, options);
       this.campaignResult = result;
-      this.renderCampaignResult(result);
+      this.renderCampaignResult(result, previous ? 'continued' : undefined);
       byId<HTMLButtonElement>('campaign-export').disabled = false;
       this.announce(
         `Temporal campaign completed: ${result.summary.completedCases} cases and ${result.summary.failedCases} contained failures.`,
@@ -2029,10 +2062,17 @@ export class WorkbenchController {
     } catch (error) {
       if (error instanceof CampaignCancelledError) {
         this.campaignResult = error.partialResult;
-        this.renderCampaignResult(error.partialResult);
+        this.renderCampaignResult(error.partialResult, previous ? 'continued' : undefined);
         byId<HTMLButtonElement>('campaign-export').disabled = false;
         this.announce(
           `Temporal campaign cancelled after ${error.partialResult.summary.completedCases} completed cases with ${error.partialResult.summary.remainingCases} remaining. Partial evidence is available to export.`,
+        );
+      } else if (previous) {
+        this.renderCampaignResult(previous, previousSource);
+        byId<HTMLButtonElement>('campaign-export').disabled = false;
+        setText(
+          'campaign-continue-status',
+          `Could not continue. ${error instanceof Error ? error.message : 'Worker failed.'} The saved report is still available.`,
         );
       } else if (error instanceof Error && error.name === 'AbortError') {
         setText('campaign-status', 'Cancelled before start');
@@ -2051,6 +2091,7 @@ export class WorkbenchController {
       }
     } finally {
       this.campaignRunning = false;
+      byId<HTMLButtonElement>('campaign-open').disabled = false;
       byId<HTMLButtonElement>('campaign-run').disabled = false;
       byId<HTMLButtonElement>('campaign-cancel').disabled = true;
     }
@@ -2075,7 +2116,39 @@ export class WorkbenchController {
     );
   }
 
-  private renderCampaignResult(result: CampaignResult): void {
+  private async openCampaignReport(file: File): Promise<void> {
+    if (this.campaignRunning) return;
+    const generation = ++this.campaignOpenGeneration;
+    setText('campaign-open-status', `Checking ${file.name}…`);
+    try {
+      const { result, fileSha256 } = await readCampaignResultFile(file);
+      if (generation !== this.campaignOpenGeneration) return;
+      this.renderCampaignResult(result, { name: file.name, sha256: fileSha256 });
+      this.campaignResult = result;
+      byId<HTMLButtonElement>('campaign-export').disabled = false;
+      setText('campaign-open-status', `Opened ${file.name} locally.`);
+    } catch (error) {
+      if (generation !== this.campaignOpenGeneration) return;
+      const reason = error instanceof Error ? error.message : 'The file is unreadable.';
+      setText('campaign-open-status', `Could not open ${file.name}. ${reason}`);
+    }
+  }
+
+  private renderCampaignResult(
+    result: CampaignResult,
+    source?: { name: string; sha256: string } | 'continued',
+  ): void {
+    this.campaignSource = source;
+    const file = typeof source === 'object' ? source : undefined;
+    const problem = continuationProblem(result, temporalRuntime.sha256);
+    byId<HTMLButtonElement>('campaign-continue').disabled = problem !== null;
+    setText(
+      'campaign-continue-status',
+      result.status === 'cancelled'
+        ? (problem ??
+            `${result.summary.attemptedCases} committed cases will be retained. ${result.summary.remainingCases} remain.`)
+        : '',
+    );
     const { metrics, summary } = result;
     const progress = byId<HTMLProgressElement>('campaign-progress');
     progress.max = Math.max(1, summary.plannedCases);
@@ -2113,7 +2186,7 @@ export class WorkbenchController {
 
     const container = byId('campaign-summary');
     container.replaceChildren();
-    const details: readonly [string, string][] = [
+    const details: [string, string][] = [
       [
         'Outcome',
         result.status === 'cancelled'
@@ -2136,9 +2209,23 @@ export class WorkbenchController {
       ],
       [
         'Replay evidence',
-        `${result.replayManifest.cases.length} cases | spec ${result.replayManifest.specSha256.slice(0, 16)}`,
+        `${result.replayManifest.cases.length} planned cases · spec SHA-256 ${result.replayManifest.specSha256}`,
+      ],
+      ['Run identity', `${result.runId} · created ${result.createdAt}`],
+      [
+        'Report source',
+        file
+          ? `Local file · ${file.name}`
+          : source === 'continued'
+            ? 'Continued in this session'
+            : 'Run in this session',
       ],
     ];
+    if (file) details.push(['File SHA-256', file.sha256]);
+    if (typeof result.spec.metadata.temporalRuntimeSha256 === 'string')
+      details.push(['Campaign runtime SHA-256', result.spec.metadata.temporalRuntimeSha256]);
+    if (result.checkpoint)
+      details.push(['Committed prefix SHA-256', result.checkpoint.contentSha256]);
     for (const [label, detail] of details) {
       const row = document.createElement('article');
       const title = document.createElement('strong');

@@ -63,8 +63,15 @@ export interface CampaignCaseContext {
   seed: number;
 }
 
+export interface CampaignInputFingerprint {
+  schemaVersion: 'temporal-input.v1';
+  generatorSha256: string;
+  sha256: string;
+}
+
 export interface BuiltCampaignScenario<TInput> {
   input: TInput;
+  inputFingerprint?: CampaignInputFingerprint;
   expectedDetections?: CampaignExpectedDetection[];
   negativeRuleIds?: string[];
   syntheticDurationMs?: number;
@@ -108,6 +115,7 @@ export interface CampaignCaseError {
 }
 
 export interface CampaignCaseResult {
+  inputFingerprint?: CampaignInputFingerprint;
   caseId: string;
   caseIndex: number;
   profile: CampaignProfileSpec;
@@ -218,6 +226,7 @@ export interface CampaignReplayManifest {
 }
 
 export interface CampaignResult {
+  checkpoint?: { schemaVersion: 'campaign-checkpoint.v1'; contentSha256: string };
   schemaVersion: CampaignSchemaVersion;
   runId: string;
   campaignId: string;
@@ -257,6 +266,8 @@ export interface CampaignRunnerDependencies<TInput> {
 }
 
 export interface CampaignRunnerOptions {
+  runtimeSha256?: string;
+  previous?: CampaignResult;
   signal?: AbortSignal;
   onProgress?: (progress: CampaignProgress) => void;
 }

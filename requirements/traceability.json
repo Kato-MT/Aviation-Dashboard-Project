@@ -537,8 +537,19 @@
     },
     {
       "area": "temporal-campaign-browser-ui",
-      "requirements": ["FDW-CAM-008"],
-      "tests": ["TC-CAM-012", "TC-CAM-013", "TC-TACC-001", "TC-TACC-002", "TC-TACC-003"],
+      "requirements": ["FDW-CAM-008", "FDW-CAM-010", "FDW-CAM-011", "FDW-CAM-012", "FDW-CAM-013"],
+      "tests": [
+        "TC-CAM-012",
+        "TC-CAM-013",
+        "TC-TACC-001",
+        "TC-TACC-002",
+        "TC-TACC-003",
+        "TC-CAM-015",
+        "TC-CAM-016",
+        "TC-CAM-017",
+        "TC-CAM-018",
+        "TC-CAM-019"
+      ],
       "evidencePaths": ["tests/campaign", "tests/browser", "tests/accessibility"]
     },
     {
@@ -549,9 +560,20 @@
         "FDW-TDB-003",
         "FDW-TDB-004",
         "FDW-TDB-005",
-        "FDW-TDB-006"
+        "FDW-TDB-006",
+        "FDW-TDB-007",
+        "FDW-TDB-008"
       ],
-      "tests": ["TC-TDB-001", "TC-TDB-002", "TC-TDB-003", "TC-TDB-004", "TC-TDB-005", "TC-TDB-006"],
+      "tests": [
+        "TC-TDB-001",
+        "TC-TDB-002",
+        "TC-TDB-003",
+        "TC-TDB-004",
+        "TC-TDB-005",
+        "TC-TDB-006",
+        "TC-TDB-007",
+        "TC-TDB-008"
+      ],
       "evidencePaths": ["tests/analytics", "tools/analytics"]
     },
     {

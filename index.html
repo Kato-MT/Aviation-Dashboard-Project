@@ -1011,25 +1011,40 @@
               <p>Run declared scenarios across disjoint seeds without blocking the interface.</p>
             </div>
             <div class="heading-actions">
+              <button id="campaign-open" class="button secondary" type="button">
+                Open campaign JSON
+              </button>
+              <input
+                id="campaign-report-file"
+                type="file"
+                accept=".json,application/json"
+                aria-label="Campaign report file"
+                hidden
+              />
               <button id="campaign-export" class="button secondary" type="button" disabled>
                 Export campaign JSON
               </button>
             </div>
           </div>
+          <p id="campaign-open-status" class="section-help" role="status"></p>
           <div class="campaign-controls">
             <label>
               Seeds, comma separated
               <input id="campaign-seeds" type="text" value="3101, 3102, 3103" />
             </label>
             <button id="campaign-run" class="button primary" type="button">Run campaign</button>
+            <button id="campaign-continue" class="button secondary" type="button" disabled>
+              Continue remaining cases
+            </button>
             <button id="campaign-cancel" class="button quiet" type="button" disabled>Cancel</button>
           </div>
+          <p id="campaign-continue-status" class="section-help" role="status"></p>
           <label for="campaign-progress">Campaign progress</label>
           <progress id="campaign-progress" max="1" value="0">0%</progress>
           <p id="campaign-progress-label" class="section-help" role="status" aria-live="polite">
             Not started.
           </p>
-          <div class="campaign-metrics" aria-label="Campaign metrics">
+          <div class="campaign-metrics" role="group" aria-label="Campaign metrics">
             <dl class="definition-grid">
               <div>
                 <dt>Status</dt>
@@ -1062,6 +1077,106 @@
               Campaign results will show expected, missing, and unexpected detections.
             </p>
           </div>
+          <section class="campaign-comparison" aria-labelledby="campaign-compare-heading">
+            <h3 id="campaign-compare-heading">Compare saved campaigns</h3>
+            <p class="section-help">
+              Choose two local campaign JSON exports to compare their recorded synthetic cases.
+            </p>
+            <div class="comparison-inputs">
+              <label
+                >Baseline report<input
+                  type="file"
+                  id="campaign-compare-baseline"
+                  accept=".json,application/json"
+              /></label>
+              <label
+                >Candidate report<input
+                  type="file"
+                  id="campaign-compare-candidate"
+                  accept=".json,application/json"
+              /></label>
+              <button class="button secondary" id="campaign-compare-run" type="button" disabled>
+                Compare reports
+              </button>
+            </div>
+            <p id="campaign-compare-status" class="section-help" role="status"></p>
+            <div id="campaign-compare-result" hidden>
+              <h4>Case coverage</h4>
+              <div id="campaign-compare-coverage"></div>
+              <h4>Expected detections</h4>
+              <div id="campaign-compare-episodes"></div>
+              <h4>Nominal false alarms</h4>
+              <div id="campaign-compare-nominal"></div>
+              <label for="campaign-compare-case">Inspect a case</label>
+              <select id="campaign-compare-case"></select>
+              <div id="campaign-compare-detail"></div>
+              <div class="comparison-sides signal-actions">
+                <div>
+                  <button
+                    id="campaign-signal-baseline"
+                    class="button secondary"
+                    type="button"
+                    aria-describedby="campaign-signal-baseline-reason"
+                  >
+                    Reproduce baseline signal
+                  </button>
+                  <p class="section-help" id="campaign-signal-baseline-reason"></p>
+                </div>
+                <div>
+                  <button
+                    id="campaign-signal-candidate"
+                    class="button secondary"
+                    type="button"
+                    aria-describedby="campaign-signal-candidate-reason"
+                  >
+                    Reproduce candidate signal
+                  </button>
+                  <p class="section-help" id="campaign-signal-candidate-reason"></p>
+                </div>
+              </div>
+              <details>
+                <summary>Report provenance</summary>
+                <div id="campaign-compare-provenance" class="comparison-sides"></div>
+              </details>
+            </div>
+            <dialog id="campaign-signal-view" aria-labelledby="campaign-signal-title">
+              <div class="signal-heading">
+                <h3 id="campaign-signal-title">Case signal</h3>
+                <button
+                  type="button"
+                  id="campaign-signal-return"
+                  class="button secondary"
+                  autofocus
+                >
+                  Back to comparison
+                </button>
+              </div>
+              <p id="campaign-signal-status" class="section-help" role="status"></p>
+              <div id="campaign-signal-content" hidden>
+                <p id="campaign-signal-case"></p>
+                <label for="campaign-signal-sensor">Signal channel</label>
+                <select id="campaign-signal-sensor"></select>
+                <div class="signal-wave">
+                  <canvas
+                    id="campaign-signal-chart"
+                    role="img"
+                    aria-label="Regenerated sensor measurements across the case"
+                  ></canvas>
+                </div>
+                <label for="campaign-signal-sample">Sample index</label>
+                <input id="campaign-signal-sample" type="range" min="0" max="0" value="0" />
+                <p id="campaign-signal-reading" role="status"></p>
+                <p id="campaign-signal-timeline"></p>
+                <h4>Saved detector evidence</h4>
+                <p id="campaign-signal-detector"></p>
+                <ul id="campaign-signal-events"></ul>
+                <details>
+                  <summary>Input and report provenance</summary>
+                  <div id="campaign-signal-provenance"></div>
+                </details>
+              </div>
+            </dialog>
+          </section>
         </section>
       </section>
 

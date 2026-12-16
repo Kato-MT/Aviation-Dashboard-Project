@@ -8,6 +8,10 @@ import {
 } from '../../src/campaign/types';
 import { buildDefaultTemporalCampaignSpec } from '../../src/campaign/defaultTemporalCampaign';
 import { CAMPAIGN_WORKER_PROTOCOL_VERSION } from '../../src/campaign/worker-protocol';
+import { sha256Hex } from '../../src/core/hash';
+import { generateTemporalScenario } from '../../src/temporal/generator';
+import { stableCampaignStringify } from '../../src/campaign/serialization';
+import temporalGenerator from '../../src/campaign/temporalGenerator.json';
 import {
   createTemporalCampaignWorkerHandler,
   executeTemporalCampaign,
@@ -108,6 +112,18 @@ describe('temporal campaign worker execution', () => {
     );
 
     expect(result.status).toBe('completed');
+    const input = generateTemporalScenario({
+      seed: 17,
+      scenarioId: 'gradual-drift',
+      sampleCount: 180,
+      cadenceMs: 1000,
+      startedAt: result.spec.createdAt,
+    });
+    expect(result.cases[0]!.inputFingerprint).toEqual({
+      schemaVersion: 'temporal-input.v1',
+      generatorSha256: temporalGenerator.sha256,
+      sha256: await sha256Hex(stableCampaignStringify(input)),
+    });
     expect(result.summary).toMatchObject({ plannedCases: 1, completedCases: 1, failedCases: 0 });
     expect(progress).toHaveLength(1);
     expect(result.cases[0]?.syntheticDurationMs).toBe(179_000);

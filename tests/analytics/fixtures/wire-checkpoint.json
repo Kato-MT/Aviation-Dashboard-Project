@@ -1,0 +1,206 @@
+{
+  "schemaVersion": "campaign.v1",
+  "runId": "wire-fixture-40041de6c65cf893",
+  "campaignId": "wire-fixture",
+  "createdAt": "2001-01-01T00:00:00.000Z",
+  "status": "cancelled",
+  "spec": {
+    "bootstrap": {
+      "confidenceLevel": 0.95,
+      "iterations": 2,
+      "seed": 1
+    },
+    "campaignId": "wire-fixture",
+    "createdAt": "2001-01-01T00:00:00.000Z",
+    "metadata": {
+      "bounds": [
+        5e-324,
+        1.7976931348623157e+308,
+        100000000000000000000,
+        1e+21,
+        0
+      ],
+      "dataClassification": "SYNTHETIC_UNCLASSIFIED",
+      "large": 1000000000000000100,
+      "micro": 0.000001,
+      "names": {
+        "2": "index",
+        "10": "index",
+        "4294967294": "last index",
+        "01": "ordinary",
+        "4294967295": "ordinary",
+        "\ud800": "\udfff",
+        "🚀": "astral",
+        "": "private use"
+      },
+      "submicro": 1e-7,
+      "synthetic": true,
+      "temporalRuntimeSha256": "5b80dcbabfb84ce94630b44222fab7fbc6009853d349259b2bdffdd6f0424f6c"
+    },
+    "profiles": [
+      {
+        "profileId": "fictional-unsupported",
+        "profileVersion": "1.0.0"
+      }
+    ],
+    "scenarios": [
+      {
+        "expectedDetections": [],
+        "label": "Fictional nominal case",
+        "negativeRuleIds": [],
+        "phase": "all",
+        "scenarioId": "nominal",
+        "syntheticDurationMs": 100000000000000000000
+      }
+    ],
+    "schemaVersion": "campaign.v1",
+    "seeds": [
+      41701,
+      41702
+    ]
+  },
+  "replayManifest": {
+    "schemaVersion": "campaign.v1",
+    "campaignId": "wire-fixture",
+    "specSha256": "40041de6c65cf893ae488219e1f1e90dfbea0917081dc8c8864399c773f16664",
+    "cases": [
+      {
+        "caseId": "wire-fixture|profile=fictional-unsupported@1.0.0|scenario=nominal|phase=all|seed=41701",
+        "caseIndex": 0,
+        "profile": {
+          "profileId": "fictional-unsupported",
+          "profileVersion": "1.0.0"
+        },
+        "scenarioId": "nominal",
+        "phase": "all",
+        "seed": 41701
+      },
+      {
+        "caseId": "wire-fixture|profile=fictional-unsupported@1.0.0|scenario=nominal|phase=all|seed=41702",
+        "caseIndex": 1,
+        "profile": {
+          "profileId": "fictional-unsupported",
+          "profileVersion": "1.0.0"
+        },
+        "scenarioId": "nominal",
+        "phase": "all",
+        "seed": 41702
+      }
+    ]
+  },
+  "cases": [
+    {
+      "caseId": "wire-fixture|profile=fictional-unsupported@1.0.0|scenario=nominal|phase=all|seed=41701",
+      "caseIndex": 0,
+      "profile": {
+        "profileId": "fictional-unsupported",
+        "profileVersion": "1.0.0"
+      },
+      "scenarioId": "nominal",
+      "phase": "all",
+      "seed": 41701,
+      "status": "failed",
+      "syntheticDurationMs": 100000000000000000000,
+      "expectedDetections": [],
+      "negativeRuleIds": [],
+      "detections": [],
+      "matchedDetections": [],
+      "missingDetections": [],
+      "unexpectedDetections": [],
+      "calibration": [],
+      "confusion": {
+        "truePositives": 0,
+        "falsePositives": 0,
+        "trueNegatives": 0,
+        "falseNegatives": 0
+      },
+      "error": {
+        "name": "UnsupportedTemporalCampaignProfileError",
+        "message": "Unsupported temporal campaign profile 'fictional-unsupported@1.0.0'. The synthetic temporal generator supports only 'generic-fixed-wing@1.0.0'."
+      }
+    }
+  ],
+  "summary": {
+    "plannedCases": 2,
+    "attemptedCases": 1,
+    "completedCases": 0,
+    "failedCases": 1,
+    "remainingCases": 1
+  },
+  "metrics": {
+    "confusion": {
+      "truePositives": 0,
+      "falsePositives": 0,
+      "trueNegatives": 0,
+      "falseNegatives": 0
+    },
+    "episodes": {
+      "precision": null,
+      "recall": null,
+      "f1": null
+    },
+    "confusionByProfile": [],
+    "confusionByPhase": [],
+    "confusionByFault": [],
+    "scenarioCoverage": [
+      {
+        "scenarioId": "nominal",
+        "plannedCases": 2,
+        "completedCases": 0,
+        "casesWithAllExpected": 0,
+        "expectedEpisodes": 0,
+        "detectedExpectedEpisodes": 0,
+        "coverage": null
+      }
+    ],
+    "falseAlarmsPerRun": null,
+    "falseAlarmsPerSyntheticHour": null,
+    "syntheticHours": 0,
+    "timeToDetection": {
+      "count": 0,
+      "minimum": null,
+      "maximum": null,
+      "mean": null,
+      "median": null,
+      "p95": null
+    },
+    "calibration": {
+      "observations": 0,
+      "answered": 0,
+      "abstained": 0,
+      "abstentionRate": null,
+      "meanConfidence": null,
+      "meanConfidenceCorrect": null,
+      "meanConfidenceIncorrect": null,
+      "brierScore": null,
+      "expectedCalibrationError": null
+    },
+    "bootstrap": {
+      "precision": {
+        "estimate": null,
+        "lower": null,
+        "upper": null,
+        "confidenceLevel": 0.95,
+        "iterations": 2
+      },
+      "recall": {
+        "estimate": null,
+        "lower": null,
+        "upper": null,
+        "confidenceLevel": 0.95,
+        "iterations": 2
+      },
+      "f1": {
+        "estimate": null,
+        "lower": null,
+        "upper": null,
+        "confidenceLevel": 0.95,
+        "iterations": 2
+      }
+    }
+  },
+  "checkpoint": {
+    "schemaVersion": "campaign-checkpoint.v1",
+    "contentSha256": "b994768b9f305c3bda551036af76e0d4b5f8e69f153c3b9fb8f661868cbf1573"
+  }
+}

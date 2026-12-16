@@ -52,6 +52,7 @@ The v2.2 catalog also labels release-required cases as `Linked` or `Pending`. `L
 | Monitor and replay                   | FDW-UI-011..016                    | TC-RULE-024, TC-UI-018..023                        | core, browser                                   |
 | Interval bookmarks                   | FDW-UI-017                         | TC-UI-024                                          | browser                                         |
 | Validation review                    | FDW-UI-018, FDW-EXP-007            | TC-UI-025, TC-EXP-007                              | browser, core                                   |
+| Saved campaign reports               | FDW-CAM-010..013, FDW-TDB-007..008 | TC-CAM-015..019, TC-TDB-007..008                   | campaign, browser, analytics                    |
 
 The integrated v2 selected-window cases verify the production data path, counts, identities, uncertainty, and the v2.2 evidence gate. They do not establish episode or full-stream learned-model performance. Full-stream false-alarm, onset, delay, phase, duration, and recovery evaluation is deferred to v2.3 and must remain separate from the v2.2 selected-window claim.
 

@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from contextlib import contextmanager
+from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 import math
+import re
 import sqlite3
+import sys
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterator, Mapping, Sequence
 
 
 CAMPAIGN_SCHEMA_VERSION = "campaign.v1"
@@ -213,14 +217,25 @@ CAMPAIGN_MIGRATIONS = (
 )
 
 
+_SURROGATES = re.compile(r"[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]")
+
+
+def _well_formed_string(match: re.Match[str]) -> str:
+    units = match.group()
+    if len(units) == 2:
+        return units.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+    return f"\\u{ord(units):04x}"
+
+
 def _json(value: Any) -> str:
-    return json.dumps(
+    serialized = json.dumps(
         value,
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
         allow_nan=False,
     )
+    return _SURROGATES.sub(_well_formed_string, serialized)
 
 
 def _utf8_size(value: str) -> int:
@@ -265,16 +280,31 @@ def migrate_campaign_schema(connection: sqlite3.Connection) -> list[int]:
             if int(connection.execute("PRAGMA foreign_keys").fetchone()[0]) != 0:
                 raise RuntimeError("Could not disable foreign keys for campaign migration v3")
         try:
-            connection.executescript(
-                "BEGIN IMMEDIATE;\n"
-                f"{script}\n"
-                "INSERT INTO campaign_schema_migrations(version, applied_at) "
-                f"VALUES ({version}, '2026-07-17T00:00:00.000Z');\n"
-                "COMMIT;"
+            connection.execute("BEGIN IMMEDIATE")
+            # Another first-use importer may have upgraded the database while we waited.
+            if connection.execute(
+                "SELECT 1 FROM campaign_schema_migrations WHERE version = ?", (version,)
+            ).fetchone():
+                connection.execute("COMMIT")
+                continue
+            # executescript implicitly commits an open transaction on legacy sqlite3 connections.
+            statement = ""
+            # A final newline and terminator also finish SQL without a trailing semicolon.
+            for fragment in (script + "\n;").split(";")[:-1]:
+                statement += fragment + ";"
+                if sqlite3.complete_statement(statement):
+                    connection.execute(statement)
+                    statement = ""
+            if statement.strip():
+                raise ValueError(f"Incomplete SQL statement in campaign migration {version}")
+            connection.execute(
+                "INSERT INTO campaign_schema_migrations(version, applied_at) VALUES (?, ?)",
+                (version, "2026-07-17T00:00:00.000Z"),
             )
+            connection.execute("COMMIT")
         except Exception:
             if connection.in_transaction:
-                connection.rollback()
+                connection.execute("ROLLBACK")
             raise
         finally:
             connection.execute("PRAGMA foreign_keys = ON")
@@ -314,13 +344,105 @@ def _number(value: Any) -> float | None:
 
 
 def _nonnegative_integer(value: Any, path: str) -> int:
+    if isinstance(value, float) and value.is_integer() and value >= 0:
+        # Keep the producer's published decimal digits above the safe integer range.
+        return int(Decimal(repr(value)))
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{path} must be a nonnegative integer")
     return value
 
 
+class CampaignWireError(ValueError):
+    """The export cannot preserve or verify a required campaign wire value."""
+
+
+def _read_float(token: str) -> float:
+    number = float(token)
+    if not math.isfinite(number):
+        raise CampaignWireError("Campaign JSON contains a nonfinite number.")
+    # Parsing straight to float would lose an altered decimal before either digest
+    # verification or the comparison with a stored, possibly unsealed case.
+    shortest = repr(number)
+    if token != shortest:
+        try:
+            matches = Decimal(token) == Decimal(shortest)
+        except InvalidOperation:
+            matches = False
+        if not matches:
+            raise CampaignWireError("Campaign number loses precision in the producer's wire format.")
+    return number
+
+
+def _wire_number(value: int | float) -> str:
+    if isinstance(value, int) and abs(value) <= 2**53 - 1:
+        return str(value)
+    try:
+        number = float(value)
+    except OverflowError as error:
+        raise CampaignWireError("Campaign number exceeds finite binary64 range.") from error
+    if not math.isfinite(number):
+        raise CampaignWireError("Sealed campaign numbers must be finite.")
+    if number == 0:
+        return "0"
+
+    # Both runtimes choose the shortest round-tripping binary64 digits. ECMAScript
+    # prints those digits in fixed notation for decimal exponents -6 through 20.
+    shortest = repr(number)
+    if 1e-6 <= abs(number) < 1e21:
+        text = format(Decimal(shortest), "f").removesuffix(".0")
+    else:
+        mantissa, exponent = shortest.split("e")
+        text = f"{mantissa}e{int(exponent):+d}"
+    if isinstance(value, int) and Decimal(text) != value:
+        raise CampaignWireError("Campaign integer loses precision in the producer's wire format.")
+    return text
+
+
+def _read_int(token: str) -> int:
+    value = int(token)
+    if abs(value) > 2**53 - 1:
+        _wire_number(value)
+    return value
+
+
+def _wire_key_order(key: str) -> tuple[int, int | bytes]:
+    if not isinstance(key, str):
+        raise CampaignWireError("Sealed campaign object keys must be strings.")
+    # JSON.stringify enumerates array-index property names first, even though the
+    # producer originally inserted all properties in UTF-16 sort order.
+    if len(key) <= 10 and key.isascii() and key.isdigit() and (key == "0" or key[0] != "0"):
+        index = int(key)
+        if index < 2**32 - 1:
+            return (0, index)
+    return (1, key.encode("utf-16-be", "surrogatepass"))
+
+
+def _wire_json(value: Any) -> str:
+    if isinstance(value, Mapping):
+        return "{" + ",".join(
+            _json(key) + ":" + _wire_json(value[key])
+            for key in sorted(value, key=_wire_key_order)
+        ) + "}"
+    if isinstance(value, (list, tuple)):
+        return "[" + ",".join(_wire_json(item) for item in value) + "]"
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return _wire_number(value)
+    return _json(value)
+
+
+def _wire_sha256(value: Mapping[str, Any]) -> str:
+    return hashlib.sha256(_wire_json(value).encode("utf-8")).hexdigest()
+
+
 def _spec_sha256(spec: Mapping[str, Any]) -> str:
-    return hashlib.sha256(_json(spec).encode("utf-8")).hexdigest()
+    return _wire_sha256(spec)
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    value = dict(pairs)
+    if len(pairs) != len(value):
+        raise CampaignWireError("Campaign JSON contains a duplicate object key.")
+    return value
 
 
 def _reject_nonfinite_json(constant: str) -> None:
@@ -328,7 +450,15 @@ def _reject_nonfinite_json(constant: str) -> None:
 
 
 def _same_json_multiset(left: Sequence[Any], right: Sequence[Any]) -> bool:
-    return Counter(_json(value) for value in left) == Counter(_json(value) for value in right)
+    if Counter(_json(value) for value in left) == Counter(_json(value) for value in right):
+        return True
+    return Counter(_wire_json(value) for value in left) == Counter(_wire_json(value) for value in right)
+
+
+def _same_wire_evidence(left: Any, right: Any) -> bool:
+    # Most stored snapshots already agree in their storage representation. Compare
+    # producer bytes only when a difference could be an exact numeric spelling.
+    return _json(left) == _json(right) or _wire_json(left) == _wire_json(right)
 
 
 def validate_campaign_result(result: Mapping[str, Any]) -> None:
@@ -375,7 +505,7 @@ def validate_campaign_result(result: Mapping[str, Any]) -> None:
         or any(character not in "0123456789abcdef" for character in spec_sha256)
         or spec_sha256 != _spec_sha256(spec)
     ):
-        raise ValueError("replayManifest.specSha256 does not match the embedded spec")
+        raise CampaignWireError("replayManifest.specSha256 does not match the embedded spec")
     if run_id != f"{campaign_id}-{spec_sha256[:16]}":
         raise ValueError("runId does not match campaignId and spec digest")
 
@@ -406,11 +536,11 @@ def validate_campaign_result(result: Mapping[str, Any]) -> None:
             raise ValueError("replay manifest case indexes must be sequential")
         expected_profile, expected_scenario, expected_seed = expected_matrix[index]
         if (
-            replay.get("profile") != expected_profile
+            not _same_wire_evidence(replay.get("profile"), expected_profile)
             or replay.get("scenarioId") != expected_scenario.get("scenarioId")
             or replay.get("phase") != expected_scenario.get("phase")
-            or replay.get("seed") != expected_seed
-            or replay.get("variation") != expected_scenario.get("variation")
+            or not _same_wire_evidence(replay.get("seed"), expected_seed)
+            or not _same_wire_evidence(replay.get("variation"), expected_scenario.get("variation"))
         ):
             raise ValueError("replay manifest does not match the campaign matrix")
 
@@ -435,7 +565,7 @@ def validate_campaign_result(result: Mapping[str, Any]) -> None:
             raise ValueError("campaign result case indexes must be sequential")
         replay = _require_mapping(replay_cases[index], "replay case")
         for field in ("caseId", "profile", "scenarioId", "phase", "seed"):
-            if campaign_case.get(field) != replay.get(field):
+            if not _same_wire_evidence(campaign_case.get(field), replay.get(field)):
                 raise ValueError(f"case.{field} must match the replay manifest")
         case_status = _require_string(campaign_case.get("status"), "case.status")
         if case_status not in {"completed", "failed"}:
@@ -518,7 +648,7 @@ def validate_campaign_result(result: Mapping[str, Any]) -> None:
         "failedCases": failed_cases,
         "remainingCases": planned_cases - len(cases),
     }
-    if summary != expected_summary:
+    if not _same_wire_evidence(summary, expected_summary):
         raise ValueError("summary does not match campaign case evidence")
     expected_status = (
         "cancelled"
@@ -532,8 +662,19 @@ def validate_campaign_result(result: Mapping[str, Any]) -> None:
 
     metrics = _require_mapping(result.get("metrics"), "metrics")
     metric_confusion = _require_mapping(metrics.get("confusion"), "metrics.confusion")
-    if metric_confusion != aggregate_confusion:
+    if not _same_wire_evidence(metric_confusion, aggregate_confusion):
         raise ValueError("metrics.confusion does not match campaign case evidence")
+    if "checkpoint" in result:
+        checkpoint = result["checkpoint"]
+        if (
+            status != "cancelled"
+            or not isinstance(checkpoint, Mapping)
+            or checkpoint.get("schemaVersion") != "campaign-checkpoint.v1"
+        ):
+            raise CampaignWireError("Invalid cancelled campaign checkpoint.")
+        evidence = {"replayManifest": manifest, "cases": cases}
+        if checkpoint.get("contentSha256") != _wire_sha256(evidence):
+            raise CampaignWireError("Campaign checkpoint digest does not match the retained case evidence.")
 
 
 def _insert_metric(
@@ -748,17 +889,56 @@ def _ingest_metrics(
         )
 
 
-def ingest_campaign_result(
-    connection: sqlite3.Connection, result: Mapping[str, Any]
-) -> str:
-    validate_campaign_result(result)
-    result_json = _json(result)
-    run_id = _require_string(result.get("runId"), "runId")
-    summary = _require_mapping(result.get("summary"), "summary")
-    manifest = _require_mapping(result.get("replayManifest"), "replayManifest")
-    cases = _require_sequence(result.get("cases"), "cases")
-    metrics = _require_mapping(result.get("metrics"), "metrics")
-    spec = _require_mapping(result.get("spec"), "spec")
+@contextmanager
+def _history_transaction(connection: sqlite3.Connection, *, write: bool) -> Iterator[None]:
+    connection.execute("SAVEPOINT campaign_history")
+    try:
+        if write:
+            # Reserve the writer before comparing or counting bytes. This also works
+            # inside a caller's existing transaction and touches no rows.
+            connection.execute("UPDATE campaign_runs SET status = status WHERE 0")
+        yield
+        connection.execute("RELEASE campaign_history")
+    except BaseException as error:
+        if connection.in_transaction:
+            connection.execute("ROLLBACK TO campaign_history")
+            connection.execute("RELEASE campaign_history")
+        if write and isinstance(error, UnicodeEncodeError):
+            raise CampaignWireError(
+                "A normalized SQLite text field contains an unpaired UTF-16 surrogate."
+            ) from error
+        raise
+
+
+class CampaignHistoryConflict(ValueError):
+    """Two snapshots of a run disagree on evidence that should have been preserved."""
+
+
+def _import_order(stored: Mapping[str, Any], incoming: Mapping[str, Any]) -> str:
+    changing = {"status", "summary", "metrics", "cases", "checkpoint"}
+    stored_source = {key: value for key, value in stored.items() if key not in changing}
+    incoming_source = {key: value for key, value in incoming.items() if key not in changing}
+    run_id = incoming["runId"]
+    if not _same_wire_evidence(stored_source, incoming_source):
+        raise CampaignHistoryConflict(
+            f"Campaign history conflict for {run_id}: source or replay plan differs."
+        )
+    for index, (old, new) in enumerate(zip(stored["cases"], incoming["cases"])):
+        if not _same_wire_evidence(old, new):
+            raise CampaignHistoryConflict(
+                f"Campaign history conflict for {run_id}: case {index} differs."
+            )
+    old_count, new_count = len(stored["cases"]), len(incoming["cases"])
+    if new_count == old_count:
+        if not _same_wire_evidence(stored, incoming):
+            raise CampaignHistoryConflict(
+                f"Campaign history conflict for {run_id}: equal-length snapshots differ."
+            )
+        return "unchanged"
+    return "extended" if new_count > old_count else "stale"
+
+
+def _check_history_capacity(connection: sqlite3.Connection, run_id: str, result_json: str) -> None:
     retained_payload_bytes = int(
         connection.execute(
             """
@@ -777,6 +957,20 @@ def ingest_campaign_result(
         raise ValueError(
             "campaign history database size limit reached; archive or remove older runs before ingest"
         )
+
+
+def ingest_campaign_snapshot(
+    connection: sqlite3.Connection, result: Mapping[str, Any]
+) -> dict[str, str]:
+    """Retain the longest consistent case prefix and report the ingest disposition."""
+    validate_campaign_result(result)
+    result_json = _json(result)
+    run_id = result["runId"]
+    summary = result["summary"]
+    manifest = result["replayManifest"]
+    cases = result["cases"]
+    metrics = result["metrics"]
+    spec = result["spec"]
     scenario_variations: dict[str, Mapping[str, Any]] = {}
     for scenario_value in _require_sequence(spec.get("scenarios"), "spec.scenarios"):
         scenario = _require_mapping(scenario_value, "spec.scenario")
@@ -787,7 +981,21 @@ def ingest_campaign_result(
                 variation_value, "spec.scenario.variation"
             )
 
-    with connection:
+    with _history_transaction(connection, write=True):
+        row = connection.execute(
+            "SELECT result_json FROM campaign_runs WHERE campaign_run_id = ?", (run_id,)
+        ).fetchone()
+        disposition, retained_count = "inserted", 0
+        if row is not None:
+            if row[0] == result_json:
+                return {"runId": run_id, "disposition": "unchanged"}
+            stored = json.loads(row[0])
+            validate_campaign_result(stored)
+            disposition = _import_order(stored, result)
+            if disposition in {"unchanged", "stale"}:
+                return {"runId": run_id, "disposition": disposition}
+            retained_count = len(stored["cases"])
+        _check_history_capacity(connection, run_id, result_json)
         connection.execute(
             """
             INSERT INTO campaign_runs(
@@ -823,10 +1031,9 @@ def ingest_campaign_result(
                 result_json,
             ),
         )
-        connection.execute("DELETE FROM campaign_cases WHERE campaign_run_id = ?", (run_id,))
         connection.execute("DELETE FROM campaign_metrics WHERE campaign_run_id = ?", (run_id,))
 
-        for campaign_case_value in cases:
+        for campaign_case_value in cases[retained_count:]:
             campaign_case = _require_mapping(campaign_case_value, "case")
             profile = _require_mapping(campaign_case.get("profile"), "case.profile")
             confusion = _require_mapping(campaign_case.get("confusion"), "case.confusion")
@@ -871,7 +1078,7 @@ def ingest_campaign_result(
                     scenario_id,
                     campaign_case.get("phase"),
                     campaign_case.get("status"),
-                    campaign_case.get("syntheticDurationMs", 0),
+                    _number(campaign_case.get("syntheticDurationMs", 0)),
                     confusion.get("truePositives", 0),
                     confusion.get("falsePositives", 0),
                     confusion.get("trueNegatives", 0),
@@ -890,7 +1097,11 @@ def ingest_campaign_result(
             raise ValueError(
                 "campaign history database size limit reached; ingestion was rolled back"
             )
-    return run_id
+    return {"runId": run_id, "disposition": disposition}
+
+
+def ingest_campaign_result(connection: sqlite3.Connection, result: Mapping[str, Any]) -> str:
+    return ingest_campaign_snapshot(connection, result)["runId"]
 
 
 def campaign_integrity_check(connection: sqlite3.Connection) -> dict[str, Any]:
@@ -906,6 +1117,11 @@ def campaign_integrity_check(connection: sqlite3.Connection) -> dict[str, Any]:
 def campaign_report(
     connection: sqlite3.Connection, run_id: str | None = None
 ) -> dict[str, Any]:
+    with _history_transaction(connection, write=False):
+        return _read_campaign_report(connection, run_id)
+
+
+def _read_campaign_report(connection: sqlite3.Connection, run_id: str | None) -> dict[str, Any]:
     if run_id is None:
         row = connection.execute(
             "SELECT campaign_run_id FROM campaign_runs ORDER BY created_at DESC, campaign_run_id DESC LIMIT 1"
@@ -1002,7 +1218,11 @@ def _load_json(path: Path) -> Mapping[str, Any]:
             f"campaign result exceeds the {MAX_CAMPAIGN_RESULT_BYTES}-byte limit"
         )
     value = json.loads(
-        path.read_text(encoding="utf-8"), parse_constant=_reject_nonfinite_json
+        path.read_text(encoding="utf-8"),
+        parse_constant=_reject_nonfinite_json,
+        parse_float=_read_float,
+        parse_int=_read_int,
+        object_pairs_hook=_unique_object,
     )
     return _require_mapping(value, str(path))
 
@@ -1026,13 +1246,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "migrate":
             output: Any = {"migrated": True}
         elif args.command == "ingest":
-            output = {"runId": ingest_campaign_result(connection, _load_json(args.result))}
+            output = ingest_campaign_snapshot(connection, _load_json(args.result))
         elif args.command == "integrity":
             output = campaign_integrity_check(connection)
         else:
             output = campaign_report(connection, args.run_id)
         print(json.dumps(output, indent=2, sort_keys=True, allow_nan=False))
         return 0
+    except (CampaignHistoryConflict, CampaignWireError) as error:
+        print(error, file=sys.stderr)
+        return 1
     finally:
         connection.close()
 

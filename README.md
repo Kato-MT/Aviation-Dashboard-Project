@@ -104,6 +104,16 @@ Open **Largest observed intervals** to see the ten longest forward clock steps i
 
 Choose **Save bookmark** for the current observation, or **Save interval bookmark** in an open comparison. Keep the original telemetry separately. To resume, load the same file and profile, then choose **Open bookmark**. The saved cursor, chart axis and any selected interval return together. A mismatched file or bookmark leaves the open view intact.
 
+### Reopen and compare campaign reports
+
+To revisit a campaign after closing the tab, use **Investigation → Scenario lab → Open campaign JSON** in either build and select a previously exported report. The workbench verifies its case evidence, derived metrics, configuration SHA-256 and run ID before showing the saved complete or cancelled result. The summary includes the original run time and the SHA-256 of the selected file. The file stays in memory for this tab. If the report fails validation, the current result remains available for inspection and export.
+
+For a compatible cancelled report, select **Continue remaining cases**. This runs the remaining scenarios locally using the saved seeds and settings. Committed successes and failures keep their original case evidence. Cancel again to export a longer partial report, or let the worker finish to export the full combined result. Reports from an older or different runtime remain available for inspection.
+
+New temporal reports bind their specification to the executing worker’s source and model digest. Cancelled reports also contain a checksum of the replay manifest and the committed cases. These hashes check local consistency. For a source change, rerun `node scripts/release/campaign-runtime-identity.mjs` and review the changed inputs before refreshing the descriptor with `--write`. The normal and standalone build commands require a current descriptor.
+
+Use **Compare saved campaigns** to choose two local reports. Select **Compare reports** and inspect a case. Where the generator and input hashes match, **Reproduce baseline signal** or **Reproduce candidate signal** opens the synthetic input alongside its saved evidence. Reopening a report and viewing its input do not rerun the campaign.
+
 ## Architecture and assurance
 
 - [Architecture](docs/architecture.md)

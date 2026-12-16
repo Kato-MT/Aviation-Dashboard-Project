@@ -6,6 +6,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ### Added
 
+- Reopen local campaign reports, continue compatible cancellations, compare saved evidence and inspect verified synthetic inputs. Preserve the longest valid history on import.
 - Page through quarantined rows, filter by issue code and export a validation summary without telemetry values.
 - Save and reopen a selected interval with both endpoints, cursor and chart axis.
 - Inspect exact profile-compatible readings, elapsed gaps, local replay bookmarks and source-specific intervals in Monitor.

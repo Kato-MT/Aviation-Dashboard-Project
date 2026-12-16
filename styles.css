@@ -1308,7 +1308,12 @@ td code {
 }
 
 .campaign-controls {
-  grid-template-columns: minmax(260px, 1fr) auto auto;
+  grid-template-columns: minmax(180px, 1fr) repeat(3, auto);
+}
+
+#campaign-summary p,
+#campaign-open-status {
+  overflow-wrap: anywhere;
 }
 
 .investigation-toolbar {
@@ -1479,6 +1484,137 @@ progress::-moz-progress-bar {
 
 .campaign-metrics .definition-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.campaign-comparison {
+  margin-top: 1.5rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--line-strong);
+  overflow-wrap: anywhere;
+}
+
+.campaign-comparison h4,
+.campaign-comparison details,
+.campaign-comparison label[for] {
+  margin: 1rem 0 0.5rem;
+}
+
+.comparison-inputs,
+.comparison-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.75rem 1.25rem;
+}
+
+.comparison-inputs {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+}
+
+.campaign-comparison :is(input, select, label) {
+  min-width: 0;
+  max-width: 100%;
+}
+.campaign-comparison p {
+  margin: 0.45rem 0;
+}
+.campaign-comparison summary {
+  cursor: pointer;
+}
+#campaign-signal-view pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.signal-actions {
+  margin-top: 1rem;
+}
+#campaign-signal-view {
+  width: min(54rem, calc(100% - 1.5rem));
+  max-height: 88vh;
+  max-height: 88dvh;
+  padding: clamp(1rem, 2.5vw, 1.6rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.45rem;
+}
+#campaign-signal-view::backdrop {
+  background: rgb(0 0 0 / 74%);
+}
+.signal-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.signal-wave {
+  height: clamp(11rem, 29vh, 17rem);
+  position: relative;
+  margin: 0.75rem 0;
+}
+#campaign-signal-reading {
+  font-family: var(--font-mono);
+}
+#campaign-signal-events li {
+  margin-block: 0.45rem;
+}
+#campaign-signal-events button {
+  margin-inline-start: 0.5rem;
+}
+#campaign-signal-view details {
+  margin-block: 1rem 0;
+}
+.campaign-comparison ul {
+  padding-inline-start: 1.3rem;
+}
+.campaign-comparison details > .comparison-sides {
+  margin-top: 0.65rem;
+}
+
+.comparison-inputs input[type='file'] {
+  min-height: 44px;
+  width: 100%;
+}
+.comparison-inputs input::file-selector-button {
+  min-height: 36px;
+  margin-right: 0.6rem;
+  padding: 0 0.65rem;
+}
+.comparison-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1.65rem;
+  max-width: 56rem;
+  margin: 0.45rem 0 0.95rem;
+}
+.comparison-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-top: 1px solid var(--line);
+  padding: 0.4rem 0;
+}
+.comparison-facts dt {
+  color: var(--quiet);
+}
+.comparison-facts dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .comparison-inputs,
+  .comparison-sides,
+  .comparison-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .hypothesis-row {
