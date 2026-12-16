@@ -104,6 +104,8 @@ Open **Largest observed intervals** to see the ten longest forward clock steps i
 
 Choose **Save bookmark** for the current observation, or **Save interval bookmark** in an open comparison. Keep the original telemetry separately. To resume, load the same file and profile, then choose **Open bookmark**. The saved cursor, chart axis and any selected interval return together. A mismatched file or bookmark leaves the open view intact.
 
+Try the included 85-record demo. Select **Elapsed time** and compare records 1 and 2. Altitude rises by 800 ft, speed rises by 120 kt and fuel falls by 0.4 percentage points. See the [desktop example](docs/examples/offline-replay-desktop.png) or [mobile example](docs/examples/offline-replay-mobile.png).
+
 ### Reopen and compare campaign reports
 
 To revisit a campaign after closing the tab, use **Investigation → Scenario lab → Open campaign JSON** in either build and select a previously exported report. The workbench verifies its case evidence, derived metrics, configuration SHA-256 and run ID before showing the saved complete or cancelled result. The summary includes the original run time and the SHA-256 of the selected file. The file stays in memory for this tab. If the report fails validation, the current result remains available for inspection and export.
