@@ -114,6 +114,8 @@ New temporal reports bind their specification to the executing worker’s source
 
 Use **Compare saved campaigns** to choose two local reports. Select **Compare reports** and inspect a case. Where the generator and input hashes match, **Reproduce baseline signal** or **Reproduce candidate signal** opens the synthetic input alongside its saved evidence. Reopening a report and viewing its input do not rerun the campaign.
 
+Open **Supplemental episode timing** to inspect observations during an active window and its recovery. The comparison view reports paired active windows separately from first-onset counts. It shows which cases lack timing or compatible inputs.
+
 ## Architecture and assurance
 
 - [Architecture](docs/architecture.md)

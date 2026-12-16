@@ -51,6 +51,23 @@ function abortError(): Error {
 }
 
 describe('temporal campaign worker execution', () => {
+  it('preserves relative episode timing, findings and metrics when the absolute campaign clock shifts', async () => {
+    const campaign = buildDefaultTemporalCampaignSpec([17], '2026-07-17T12:00:00.000Z');
+    campaign.scenarios = campaign.scenarios.filter(
+      (scenario) => scenario.scenarioId === 'stuck-value--high-long-descent',
+    );
+    const shifted = { ...campaign, createdAt: '2026-09-12T03:00:00.000Z' };
+    const before = await executeTemporalCampaign(campaign, new AbortController().signal);
+    const after = await executeTemporalCampaign(shifted, new AbortController().signal);
+    expect(after.cases[0]!.detections).toEqual(before.cases[0]!.detections);
+    expect(before.cases[0]!.episodeTiming?.episodes.length).toBeGreaterThan(0);
+    expect(after.cases[0]!.episodeTiming).toEqual(before.cases[0]!.episodeTiming);
+    expect(after.metrics).toEqual(before.metrics);
+    expect(after.cases[0]!.inputFingerprint!.sha256).not.toBe(
+      before.cases[0]!.inputFingerprint!.sha256,
+    );
+  });
+
   it('uses point lifecycle labels for calibration before, during, and after a fault episode', () => {
     expect(expectedTemporalModelLabelAtPoint([])).toBe('nominal');
     expect(expectedTemporalModelLabelAtPoint([{ faultId: 'lag', lifecycle: 'active' }])).toBe(

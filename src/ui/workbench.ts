@@ -24,6 +24,7 @@ import {
   readMonitorBookmark,
   type IntervalIndices,
 } from './monitorBookmark';
+import { campaignTiming } from './episodeTiming';
 import {
   APPLICATION_VERSION,
   DEFAULT_INPUT_LIMITS,
@@ -2203,11 +2204,11 @@ export class WorkbenchController {
           : `${summary.completedCases} completed, ${summary.failedCases} contained failures, and ${summary.remainingCases} remaining cases.`,
       ],
       [
-        'Episode confusion',
+        'Legacy first-onset episode confusion',
         `${metrics.confusion.truePositives} TP, ${metrics.confusion.falsePositives} FP, ${metrics.confusion.trueNegatives} TN, ${metrics.confusion.falseNegatives} FN`,
       ],
       [
-        'F1 confidence interval',
+        'Legacy first-onset F1 confidence interval',
         metrics.bootstrap.f1.lower === null || metrics.bootstrap.f1.upper === null
           ? 'Unavailable for the completed sample'
           : `${metrics.bootstrap.f1.lower.toFixed(3)} to ${metrics.bootstrap.f1.upper.toFixed(3)} at ${(metrics.bootstrap.f1.confidenceLevel * 100).toFixed(0)}%`,
@@ -2244,6 +2245,7 @@ export class WorkbenchController {
       row.append(title, text);
       container.append(row);
     }
+    container.append(campaignTiming(result));
   }
 
   private renderCampaignSummaryMessage(titleText: string, detailText: string): void {

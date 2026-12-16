@@ -138,7 +138,35 @@ The validated campaign boundary caps a specification at 4 profiles, 64 scenarios
 
 The wired path passed the local browser and network-disabled offline workflow. Those results apply to the checked working tree and must not be described as protected CI, Pages, or tagged release evidence until GitHub verifies the exact commit.
 
+### Inspect episode timing
+
+Open a local campaign JSON in **Investigation → Scenario lab** and select a planned case under **Supplemental episode timing**. The selected case shows its expected episode IDs, inclusive bounds and first confirmed active and recovery observations in elapsed milliseconds. Expand **Observed events** to inspect up to 40 observations per page. Comparison shows the same evidence independently for each selected side.
+
+The legacy first-onset metric uses the first retained same-rule match at or after the declared onset, with no cutoff at recovery end. A retained observation without a timestamp may match under that contract. The supplemental measure uses the recorded generator window for each expected rule. It counts a confirmed active episode once when any timed observation matches that rule and exactly one window from onset through active end. Recovery begins strictly after active end and includes recovery end. A later recovery observation can coexist with an active hit.
+
+The denominator includes all bounded expected rule episodes in completed cases with timing, including indeterminate episodes. Unbounded expected rules, completed cases without timing, failed cases and unattempted cases have separate coverage counts. Nominal cases can supply observations while contributing zero expected episodes. Events before, between or after same-rule windows describe relative timing. No inference about the cause of these observations follows from their position.
+
+The optional per-case `campaign-episode-timing.v1` record contains bounded episodes, expected rules whose bounds are unavailable, and series of elapsed event times. The stock worker takes times from the full Investigation indication stream before first-onset deduplication. Generic evaluators supply their own observation series. Readers check recorded bounds and coverage of retained detections. An export alone cannot establish that its producer included every observation.
+
+Episode IDs are unique per case. Events are identified within a case by rule, series, time and occurrence at that time. Events that could belong to multiple episodes receive an ambiguous position. An unknown time receives no timing credit. If such evidence could change the active outcome, the episode is indeterminate unless an active observation was independently confirmed. Events with no expected rule, or a same-rule window with unavailable bounds, remain visible. The format allows 128 episodes, 128 unbounded rule IDs, 128 series and 4,096 total observed events per case within the existing 10 MiB report limit.
+
+The standalone Python history command derives the same timing coverage from the selected stored report. The detail command uses the zero-based planned case index and includes every recorded event with its position and eligible episode IDs.
+
+```sh
+python tools/analytics/temporal_campaign.py --database campaign.db ingest saved-campaign.json
+python tools/analytics/temporal_campaign.py --database campaign.db report --run-id RUN_ID
+python tools/analytics/temporal_campaign.py --database campaign.db timing --run-id RUN_ID --case-index 0
+```
+
 ### Compare saved campaigns
+
+**Paired active-window detections** measures a separate endpoint from the legacy first-onset comparison. It joins unique windows on rule ID, onset, inclusive active end and inclusive recovery end within a shared case. Each determinate pair contributes once to gained, lost, active in both, or no active hit in either. Recovery-only and after-window observations do not establish an active hit. A confirmed active observation establishes a hit even if other observations have uncertain attribution. Without a confirmed active observation, any unresolved eligible observation withholds the pair.
+
+Both cases must be complete, with compatible profile, variation, seed, start instant, sampling, duration and measurement definition. Each report must identify its executor and supply matching versioned whole-input and generator digests. Known Workbench builds must support the recorded timing format and generator. Other executors need an explicit evaluator policy. An additional input commitment with a different digest or unknown conflicting encoding withholds comparison. These are checks on recorded declarations. Distinct identified evaluators can yield different results on a shared input. Conflicting events under an identical executor, policy and input withhold claims for that case.
+
+Select a case and expand a window to inspect the local episode IDs, bounds in milliseconds, each side’s first confirmed times and eligible event series. The elapsed range on the window heading runs from onset through active end. Each event has a keyboard-accessible disclosure for its exact time, raw rule ID, sensor series, duplicate occurrence and eligible episodes. Same-rule events outside all windows have separate evidence with their time relative to the mission. Late events alone cannot be attributed to a particular episode. **Input and evaluator identities** shows each report’s full-input and generator digests, clock, executor and policy.
+
+The active denominator covers only determinate paired episodes. Coverage separately lists unattempted and failed cases, completed cases without timing, unbounded rules, one-sided windows, repeated window definitions and unique pairs with withheld answers. The existing first-onset endpoint can still compare its supported relative-clock cases. A nominal-only pair has zero active-window opportunities.
 
 Under **Investigation → Scenario lab → Compare saved campaigns**, choose a baseline and a candidate, then select **Compare reports**. Each local file passes the same 10 MiB limit, structural and metric checks, and digest verification as a reopened report. A rejected replacement leaves the displayed pair available. Comparison reads recorded evidence in the current page and runs no campaign.
 
@@ -146,7 +174,7 @@ Coverage counts the union of both replay plans. Cases join on profile ID and ver
 
 Outcome counts require two completed attempts with consistent generator variation, sampling, declared and realized duration, expected rule/onset pairs and negative rules. An unmatched plan, unattempted case, failure, contradictory match or observation outside the case window retains its coverage and carries a reason for withholding the outcome. Each expected rule is counted once per comparable case. The summary distinguishes gains, losses, detection on both sides and misses on both sides, then counts cases with only gains, only losses, mixed changes and unchanged outcomes. Identified nominal controls have separate case and unexpected-detection counts. An arbitrary case with no expected rules contributes no positive opportunity.
 
-The verified Workbench executors `5b80dcbabfb84ce94630b44222fab7fbc6009853d349259b2bdffdd6f0424f6c` and `a29db0af014b887d1579b0340a5d31d699482ec6b687cff27899931693407dcc` generate 180 samples at 1,000 ms for the supported fixed-wing profile. Within each of these identities, equal seeds and generator settings allow comparing elapsed mission time across different absolute start instants. A discrepancy under the same deterministic executor is surfaced as a recorded difference. Other executors require matching runtime digests, start instants, sampling dimensions and a matching reported input digest for each pair. A custom producer can include the following in the existing optional specification metadata:
+The [runtime identities checked for relative clocks](../src/campaign/compare.ts) generate 180 samples at 1,000 ms for the supported fixed-wing profile. Within each of these identities, equal seeds and generator settings allow comparing elapsed mission time across different absolute start instants. A discrepancy under the same deterministic executor is surfaced as a recorded difference. Other executors require matching runtime digests, start instants, sampling dimensions and a matching reported input digest for each pair. A custom producer may supply these optional specification fields.
 
 ```json
 {

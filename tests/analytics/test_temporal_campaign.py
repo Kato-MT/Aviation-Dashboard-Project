@@ -278,6 +278,32 @@ def _history_snapshots() -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 class TemporalCampaignAnalyticsTests(unittest.TestCase):
+    def test_supplemental_timing_coverage_and_conflict_preserve_history(self) -> None:
+        result = _campaign_result()
+        self.assertIsNone(campaign_report(self.connection)["episodeTiming"])
+        timing = {
+            "schemaVersion": "campaign-episode-timing.v1",
+            "episodes": [{"episodeId": "a", "ruleId": "temporal.out-of-order",
+                          "onsetMs": 100, "activeEndMs": 110, "recoveryEndMs": 120}],
+            "unboundedRuleIds": ["temporal.gap"],
+            "observations": [
+                {"ruleId": "temporal.out-of-order", "seriesId": "observed", "timesMs": [125, None]},
+                {"ruleId": "sensor.frozen", "seriesId": "nominal", "timesMs": [300]},
+            ],
+        }
+        result["cases"][0]["episodeTiming"] = timing
+        run_id = ingest_campaign_result(self.connection, result)
+        summary = campaign_report(self.connection, run_id)["episodeTiming"]
+        self.assertEqual((summary["active"], summary["indeterminate"], summary["boundedEpisodes"]), (0, 1, 1))
+        detail = temporal_campaign._read_case_timing(self.connection, run_id, 0)
+        self.assertEqual([event["position"] for event in detail["events"]], ["after", "unrelated", "unknown"])
+        with self.assertRaisesRegex(ValueError, "Case index"):
+            temporal_campaign._read_case_timing(self.connection, run_id, 1)
+        timing["observations"][0]["timesMs"] = [None]
+        with self.assertRaisesRegex(ValueError, "Retained detection absent"):
+            ingest_campaign_result(self.connection, result)
+        self.assertEqual(temporal_campaign._read_case_timing(self.connection, run_id, 0), detail)
+
     def setUp(self) -> None:
         self.database = Path.cwd() / f".campaign-test-{uuid.uuid4().hex}.db"
         self.connection = connect_campaign_database(self.database)

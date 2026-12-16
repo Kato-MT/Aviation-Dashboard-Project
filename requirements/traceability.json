@@ -537,7 +537,15 @@
     },
     {
       "area": "temporal-campaign-browser-ui",
-      "requirements": ["FDW-CAM-008", "FDW-CAM-010", "FDW-CAM-011", "FDW-CAM-012", "FDW-CAM-013"],
+      "requirements": [
+        "FDW-CAM-008",
+        "FDW-CAM-010",
+        "FDW-CAM-011",
+        "FDW-CAM-012",
+        "FDW-CAM-013",
+        "FDW-CAM-014",
+        "FDW-CAM-015"
+      ],
       "tests": [
         "TC-CAM-012",
         "TC-CAM-013",
@@ -548,7 +556,9 @@
         "TC-CAM-016",
         "TC-CAM-017",
         "TC-CAM-018",
-        "TC-CAM-019"
+        "TC-CAM-019",
+        "TC-CAM-020",
+        "TC-CAM-021"
       ],
       "evidencePaths": ["tests/campaign", "tests/browser", "tests/accessibility"]
     },

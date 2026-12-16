@@ -1,4 +1,6 @@
 import { analyzeTemporalScenario } from '../investigation/analyze';
+import type { CampaignEpisodeTiming } from '../campaign/episodeTiming';
+import { TEMPORAL_EXPECTED_RULES_BY_FAULT } from '../campaign/defaultTemporalCampaign';
 import type { TemporalLabel, TemporalModelScore } from '../ml/temporalTypes';
 import {
   CAMPAIGN_WORKER_PROTOCOL_VERSION,
@@ -99,8 +101,35 @@ function observedOnlyEvaluation(
   const retainedBeforeOnsetOrUnexpected = new Set<string>();
   const retainedAtOrAfterOnset = new Set<string>();
   const detections: CampaignDetection[] = [];
+  const episodes: CampaignEpisodeTiming['episodes'] = [];
+  const unboundedRuleIds: string[] = [];
+  const timeline = scenario.faultTimeline;
+  for (const e of expectedDetections) {
+    if (
+      timeline &&
+      timeline.onsetIndex * scenario.cadenceMs === e.episodeStartMs &&
+      TEMPORAL_EXPECTED_RULES_BY_FAULT[timeline.faultId].some((rule) => rule === e.ruleId)
+    ) {
+      episodes.push({
+        episodeId: e.ruleId,
+        ruleId: e.ruleId,
+        onsetMs: e.episodeStartMs,
+        activeEndMs: timeline.activeEndIndex * scenario.cadenceMs,
+        recoveryEndMs: timeline.recoveryEndIndex * scenario.cadenceMs,
+      });
+    } else unboundedRuleIds.push(e.ruleId);
+  }
+  const series = new Map<string, CampaignEpisodeTiming['observations'][number]>();
   for (const indication of investigation.indications) {
     const detectedAtMs = Math.max(0, indication.timestampMs - scenarioStartMs);
+    const seriesId = indication.sensorIds.join('+') || 'fused';
+    const key = JSON.stringify([indication.ruleId, seriesId]);
+    let stream = series.get(key);
+    if (!stream) {
+      stream = { seriesId, ruleId: indication.ruleId, timesMs: [] };
+      series.set(key, stream);
+    }
+    stream.timesMs.push(detectedAtMs);
     const expectedOnsetMs = expectedOnsetByRule.get(indication.ruleId);
     const atOrAfterExpectedOnset = expectedOnsetMs !== undefined && detectedAtMs >= expectedOnsetMs;
     const retainedRules = atOrAfterExpectedOnset
@@ -142,6 +171,12 @@ function observedOnlyEvaluation(
   });
 
   return {
+    episodeTiming: {
+      schemaVersion: 'campaign-episode-timing.v1',
+      episodes,
+      unboundedRuleIds,
+      observations: [...series.values()],
+    },
     detections,
     calibration,
     syntheticDurationMs: (scenario.samples.length - 1) * scenario.cadenceMs,

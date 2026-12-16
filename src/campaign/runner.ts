@@ -1,4 +1,5 @@
 import { sha256Hex } from '../core/hash';
+import { assertEpisodeTiming } from './episodeTiming';
 import { computeCampaignMetrics, emptyConfusionMatrix } from './metrics';
 import {
   assertCampaignSpec,
@@ -262,7 +263,12 @@ function completedCase<TInput>(
     'syntheticDurationMs',
   );
   const classification = classifyDetections(expectedDetections, negativeRuleIds, detections);
+  if (evaluation.episodeTiming !== undefined)
+    assertEpisodeTiming(evaluation.episodeTiming, duration, expectedDetections, detections);
   return {
+    ...(evaluation.episodeTiming !== undefined
+      ? { episodeTiming: cloneJson(evaluation.episodeTiming) }
+      : {}),
     ...(built.inputFingerprint ? { inputFingerprint: { ...built.inputFingerprint } } : {}),
     caseId: context.caseId,
     caseIndex: context.caseIndex,

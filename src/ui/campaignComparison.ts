@@ -7,6 +7,9 @@ import {
 import { readCampaignResultFile } from '../campaign/serialization';
 import { byId, setText } from './dom';
 import { bindCampaignSignals } from './campaignSignal';
+import { caseTiming } from './episodeTiming';
+import { compareActiveTiming, type ActiveCase } from '../campaign/compareActiveTiming';
+import { renderActiveCase, renderActiveSummary } from './pairedTiming';
 
 type Source = Awaited<ReturnType<typeof readCampaignResultFile>> & { name: string };
 
@@ -54,6 +57,7 @@ function evidenceSide(label: string, side: PlannedCase | undefined) {
     );
   const negatives = attempt?.negativeRuleIds ?? scenario.negativeRuleIds;
   box.append(element('p', 'Declared negatives · ' + (negatives.join(', ') || 'none')));
+  box.append(element('h6', 'Supplemental episode timing'), caseTiming(attempt));
   if (!attempt) return box;
   if (attempt.error) {
     box.append(element('p', attempt.error.name + ' · ' + attempt.error.message));
@@ -91,7 +95,7 @@ function caseLabel(row: CaseComparison) {
   return `${plan.scenarioId} · ${plan.phase} · seed ${plan.seed} · ${plan.profile.profileId}@${plan.profile.profileVersion}`;
 }
 
-function renderCase(row: CaseComparison) {
+function renderCase(row: CaseComparison, active: ActiveCase, baseline: Source, candidate: Source) {
   const sides = element('div');
   sides.className = 'comparison-sides';
   sides.append(evidenceSide('Baseline', row.baseline), evidenceSide('Candidate', row.candidate));
@@ -101,7 +105,7 @@ function renderCase(row: CaseComparison) {
     panel.append(
       element('p', 'Recorded detections differ under the same deterministic Workbench executor.'),
     );
-  if (row.reason) panel.append(element('p', 'Outcome withheld · ' + row.reason));
+  if (row.reason) panel.append(element('p', 'Legacy first-onset outcome withheld · ' + row.reason));
   else {
     const changes = element('ul');
     for (const { expected, change } of row.episodes)
@@ -117,7 +121,7 @@ function renderCase(row: CaseComparison) {
       );
     if (changes.childElementCount) panel.append(changes);
   }
-  panel.append(sides);
+  panel.append(renderActiveCase(active, row, baseline.result, candidate.result), sides);
 }
 
 function provenance(label: string, source: Source) {
@@ -174,6 +178,8 @@ function renderPair(
   selectSignal: ReturnType<typeof bindCampaignSignals>,
 ) {
   const comparison = compareCampaigns(baseline.result, candidate.result);
+  const active = compareActiveTiming(baseline.result, candidate.result, comparison.rows);
+  renderActiveSummary(byId('campaign-compare-active'), active.summary);
   const { rows, shared, bothCompleted, measured, opportunities, nominal } = comparison;
   const reasons = new Map<string, number>();
   for (const { reason } of rows) if (reason) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
@@ -181,6 +187,10 @@ function renderPair(
   summary.replaceChildren(
     coverage('Baseline', baseline),
     coverage('Candidate', candidate),
+    element(
+      'p',
+      'Gained, lost, detected and missed use the legacy first-onset match. Inspect each case for supplemental active and recovery timing.',
+    ),
     element(
       'p',
       `${shared} shared plans / ${rows.length} distinct planned cases · ${bothCompleted} completed on both sides · ${measured} comparable completed pairs.`,
@@ -191,7 +201,9 @@ function renderPair(
     ),
   );
   if (comparison.problem)
-    summary.append(element('p', 'Outcome comparison withheld · ' + comparison.problem));
+    summary.append(
+      element('p', 'Legacy first-onset outcome comparison withheld · ' + comparison.problem),
+    );
   if (comparison.relativeClock)
     summary.append(
       element(
@@ -302,6 +314,18 @@ function renderPair(
       group = groups[1]!;
       label = `Alarms ${baselineAlarms} → ${candidateAlarms}`;
     }
+    const changes = new Set(active.cases[i]!.windows.map((w) => w.change));
+    const activeChange = changes.has('Gained') || changes.has('Lost');
+    if (activeChange) {
+      group = groups[0]!;
+      label =
+        'Active ' +
+        [changes.has('Gained') ? 'gain' : '', changes.has('Lost') ? 'loss' : '']
+          .filter(Boolean)
+          .join(' and ') +
+        ' · Legacy ' +
+        label;
+    }
     const option = element('option', label + ' · ' + caseLabel(row));
     option.value = String(i);
     group.append(option);
@@ -309,7 +333,7 @@ function renderPair(
   select.replaceChildren(...groups.filter((g) => g.childElementCount));
   const inspect = () => {
     const row = rows[Number(select.value)]!;
-    renderCase(row);
+    renderCase(row, active.cases[Number(select.value)]!, baseline, candidate);
     selectSignal(row, baseline, candidate);
   };
   select.onchange = inspect;

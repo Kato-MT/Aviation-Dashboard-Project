@@ -461,6 +461,195 @@ def _same_wire_evidence(left: Any, right: Any) -> bool:
     return _json(left) == _json(right) or _wire_json(left) == _wire_json(right)
 
 
+_TIMING_POSITIONS = ('active', 'recovery', 'before', 'between', 'after', 'unrelated', 'unknown', 'ambiguous', 'unbounded')
+
+
+def _timing_identifier(value: Any) -> str:
+    # Match ECMAScript String.trim and its UTF-16 code-unit length.
+    wire_whitespace = "\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+    if (not isinstance(value, str) or not value.strip(wire_whitespace)
+            or len(_timing_order(value)) > 1024):
+        raise ValueError('Invalid episode timing identifier')
+    return value
+
+
+def _timing_time(value: Any, duration: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= duration:
+        raise ValueError('Invalid episode timing timestamp')
+    return value
+
+
+def _validate_episode_timing(case: Mapping[str, Any]) -> None:
+    timing = _require_mapping(case['episodeTiming'], 'episodeTiming')
+    if case['status'] != 'completed' or timing.get('schemaVersion') != 'campaign-episode-timing.v1':
+        raise ValueError('Unsupported episode timing version or case status')
+    groups = [_require_sequence(timing.get(key), key) for key in ('episodes', 'unboundedRuleIds', 'observations')]
+    if any(len(group) > 128 for group in groups):
+        raise ValueError('Episode timing exceeds per-case group limit')
+    episodes, unbounded_rules, observations = groups
+    duration = _timing_time(case.get("syntheticDurationMs"), math.inf)
+    expected = {}
+    for value in case["expectedDetections"]:
+        entry = _require_mapping(value, "case.expectedDetection")
+        rule = _require_string(entry.get("ruleId"), "expected rule ID")
+        if rule in expected:
+            raise ValueError("Duplicate legacy expected rule ID")
+        # A declared onset may be outside the mission only if its bounds are unavailable.
+        expected[rule] = _timing_time(entry.get("episodeStartMs"), math.inf)
+    ids, earliest = set(), {}
+    for value in episodes:
+        e = _require_mapping(value, 'episodeTiming episode')
+        eid, rule = _timing_identifier(e.get('episodeId')), _timing_identifier(e.get('ruleId'))
+        onset, active, recovery = (_timing_time(e.get(k), duration) for k in ('onsetMs', 'activeEndMs', 'recoveryEndMs'))
+        if eid in ids or rule not in expected or not onset <= active <= recovery:
+            raise ValueError('Invalid episode timing identity, rule or window')
+        ids.add(eid)
+        earliest[rule] = min(earliest.get(rule, onset), onset)
+    unbounded = set(map(_timing_identifier, unbounded_rules))
+    if len(unbounded) != len(unbounded_rules) or unbounded & earliest.keys() or not unbounded <= expected.keys():
+        raise ValueError('Invalid unbounded rule coverage')
+    if any(rule not in unbounded and earliest.get(rule) != onset for rule, onset in expected.items()):
+        raise ValueError('Episode timing is missing the expected onset or unbounded declaration')
+    series, available, count = set(), Counter(), 0
+    for value in observations:
+        stream = _require_mapping(value, 'episodeTiming observation series')
+        key = (_timing_identifier(stream.get('ruleId')), _timing_identifier(stream.get('seriesId')))
+        times = _require_sequence(stream.get('timesMs'), 'timesMs')
+        count += len(times)
+        if key in series or not times or count > 4096:
+            raise ValueError('Invalid or oversized episode timing observation series')
+        series.add(key)
+        for t in times:
+            available[(key[0], None if t is None else _timing_time(t, duration))] += 1
+    for d in case['detections']:
+        retained = _require_mapping(d, "case.detection")
+        rule = _require_string(retained.get("ruleId"), "retained rule ID")
+        timestamp = retained.get("detectedAtMs")
+        key = (rule, None if timestamp is None else _timing_time(timestamp, duration))
+        if not available[key]:
+            raise ValueError('Retained detection absent from complete episode timing evidence')
+        available[key] -= 1
+
+
+def _timing_order(value: str) -> bytes:
+    return value.encode('utf-16-be', errors='surrogatepass')
+
+
+def _attribute_episode_timing(timing: Mapping[str, Any]) -> dict[str, Any]:
+    episodes = [dict(e, firstActiveMs=None, firstRecoveryMs=None, uncertain=False, activeUncertain=False) for e in timing['episodes']]
+    episodes.sort(key=lambda e: (_timing_order(e['ruleId']), e['onsetMs'], _timing_order(e['episodeId'])))
+    events = []
+    for stream in timing['observations']:
+        targets = [e for e in episodes if e['ruleId'] == stream['ruleId']]
+        seen = Counter()
+        for t in stream['timesMs']:
+            seen[t] += 1
+            eligible = [e for e in targets if t is None or e['onsetMs'] <= t <= e['recoveryEndMs']]
+            if t is None or len(eligible) > 1:
+                position = 'unknown' if t is None else 'ambiguous'
+                for e in eligible:
+                    e['uncertain'] = True
+                    e['activeUncertain'] |= t is None or t <= e['activeEndMs']
+            elif eligible:
+                e = eligible[0]
+                position = 'active' if t <= e['activeEndMs'] else 'recovery'
+                field = 'firstActiveMs' if position == 'active' else 'firstRecoveryMs'
+                e[field] = t if e[field] is None else min(t, e[field])
+            elif stream['ruleId'] in timing['unboundedRuleIds']:
+                position = 'unbounded'
+            elif not targets:
+                position = 'unrelated'
+            elif t < targets[0]['onsetMs']:
+                position = 'before'
+            elif all(t > e['recoveryEndMs'] for e in targets):
+                position = 'after'
+            else:
+                position = 'between'
+            events.append({
+                "ruleId": stream["ruleId"],
+                "seriesId": stream["seriesId"],
+                "timeMs": t,
+                "occurrence": seen[t],
+                "position": position,
+                "episodeIds": [episode["episodeId"] for episode in eligible],
+            })
+    for e in episodes:
+        if e['firstActiveMs'] is not None:
+            e['outcome'] = 'active'
+        elif e['activeUncertain']:
+            e['outcome'] = 'indeterminate'
+        elif e['firstRecoveryMs'] is not None:
+            e['outcome'] = 'recovery-only'
+        elif e['uncertain']:
+            e['outcome'] = 'indeterminate'
+        else:
+            e['outcome'] = 'no-window-hit'
+    events.sort(key=lambda event: (
+        event["timeMs"] is None, event["timeMs"] or 0,
+        _timing_order(event["ruleId"]), _timing_order(event["seriesId"]), event["occurrence"],
+    ))
+    return dict(episodes=episodes, events=events)
+
+
+def _episode_timing_summary(result: Mapping[str, Any]) -> dict[str, Any]:
+    counts = result["summary"]
+    summary = {
+        "plannedCases": counts["plannedCases"],
+        "timedCases": 0,
+        "legacyCompleted": 0,
+        "failedCases": counts["failedCases"],
+        "unattemptedCases": counts["remainingCases"],
+        "unboundedRules": 0,
+        "boundedEpisodes": 0,
+        "active": 0,
+        "recoveryOnly": 0,
+        "indeterminate": 0,
+        "noWindowHit": 0,
+        "observations": dict.fromkeys(_TIMING_POSITIONS, 0),
+    }
+    keys = {"active": "active", "recovery-only": "recoveryOnly",
+            "indeterminate": "indeterminate", "no-window-hit": "noWindowHit"}
+    for case in result["cases"]:
+        if case["status"] != "completed":
+            continue
+        timing = case.get("episodeTiming")
+        if timing is None:
+            summary["legacyCompleted"] += 1
+            continue
+        attributed = _attribute_episode_timing(timing)
+        summary["timedCases"] += 1
+        summary["unboundedRules"] += len(timing["unboundedRuleIds"])
+        summary["boundedEpisodes"] += len(attributed["episodes"])
+        for episode in attributed["episodes"]:
+            summary[keys[episode["outcome"]]] += 1
+        for event in attributed["events"]:
+            summary["observations"][event["position"]] += 1
+    return summary
+
+
+def _read_case_timing(connection: sqlite3.Connection, run_id: str, index: int) -> dict[str, Any]:
+    row = connection.execute(
+        "SELECT result_json FROM campaign_runs WHERE campaign_run_id=?", (run_id,)
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"Unknown campaign run '{run_id}'")
+    result = json.loads(row[0])
+    plan = result["replayManifest"]["cases"]
+    if not 0 <= index < len(plan):
+        raise ValueError(f"Case index must be between 0 and {len(plan) - 1}")
+    output = {"runId": run_id, "caseIndex": index, "caseId": plan[index]["caseId"]}
+    if index >= len(result["cases"]):
+        return dict(output, status="unattempted")
+    case = result["cases"][index]
+    if case["status"] == "failed":
+        return dict(output, status="failed")
+    timing = case.get("episodeTiming")
+    if timing is None:
+        return dict(output, status="unavailable")
+    return dict(output, status="available", unboundedRuleIds=timing["unboundedRuleIds"],
+                **_attribute_episode_timing(timing))
+
+
 def validate_campaign_result(result: Mapping[str, Any]) -> None:
     try:
         serialized = _json(result)
@@ -593,6 +782,8 @@ def validate_campaign_result(result: Mapping[str, Any]) -> None:
             )
         )
         _require_sequence(campaign_case.get("calibration"), "case.calibration")
+        if "episodeTiming" in campaign_case:
+            _validate_episode_timing(campaign_case)
         matched_expected: list[Any] = []
         matched_observed: list[Any] = []
         for match_value in matches:
@@ -1129,6 +1320,7 @@ def _read_campaign_report(connection: sqlite3.Connection, run_id: str | None) ->
         if row is None:
             return {
                 "run": None,
+                "episodeTiming": None,
                 "cases": {},
                 "detections": {},
                 "metrics": {},
@@ -1199,8 +1391,12 @@ def _read_campaign_report(connection: sqlite3.Connection, run_id: str | None) ->
         """,
         (run_id,),
     ).fetchall()
+    stored_result = connection.execute(
+        "SELECT result_json FROM campaign_runs WHERE campaign_run_id=?", (run_id,)
+    ).fetchone()
     return {
         "run": dict(run),
+        "episodeTiming": _episode_timing_summary(json.loads(stored_result[0])),
         "cases": {str(row["status"]): int(row["count"]) for row in case_rows},
         "detections": {str(row["outcome"]): int(row["count"]) for row in detection_rows},
         "metrics": {str(row["metric_name"]): row["metric_value"] for row in metric_rows},
@@ -1237,6 +1433,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     subparsers.add_parser("integrity")
     report_parser = subparsers.add_parser("report")
     report_parser.add_argument("--run-id")
+    timing_parser = subparsers.add_parser("timing")
+    timing_parser.add_argument("--run-id", required=True)
+    timing_parser.add_argument("--case-index", type=int, required=True)
     args = parser.parse_args(argv)
 
     args.database.parent.mkdir(parents=True, exist_ok=True)
@@ -1249,11 +1448,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             output = ingest_campaign_snapshot(connection, _load_json(args.result))
         elif args.command == "integrity":
             output = campaign_integrity_check(connection)
+        elif args.command == "timing":
+            output = _read_case_timing(connection, args.run_id, args.case_index)
         else:
             output = campaign_report(connection, args.run_id)
         print(json.dumps(output, indent=2, sort_keys=True, allow_nan=False))
         return 0
-    except (CampaignHistoryConflict, CampaignWireError) as error:
+    except (ValueError, KeyError) as error:
         print(error, file=sys.stderr)
         return 1
     finally:

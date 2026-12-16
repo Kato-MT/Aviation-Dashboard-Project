@@ -18,13 +18,17 @@ import type {
   CampaignScenarioSpec,
 } from './types';
 
-// These two generator/scorer builds were verified invariant to a clock shift.
+// Only recorded builds with verified relative-time equivalence belong here.
 // A future build must establish its own relative-time equivalence.
 const relativeClockRuntimes = new Set([
+  '3b3ab19d669ddcbe1093091b231767388dd226bc960edf15f8825d9d47375c73',
   '5b80dcbabfb84ce94630b44222fab7fbc6009853d349259b2bdffdd6f0424f6c',
   'a29db0af014b887d1579b0340a5d31d699482ec6b687cff27899931693407dcc',
+  '1fbac1d9a7a3ccde995880815e89e5ad59993f3fcb67a0432599b77f0f606cce',
+  '5bde20fd6a7d12e2b15b7a70e8b1ec81bece48d0832f99da0b9c178ad2d177c3',
+  'a8ded70501d96c8832a9f2b6eef28b4e1b5e6b9eef0131bd1682782593c0f06c',
 ]);
-const knownRuntime = (value: unknown) =>
+export const knownRuntime = (value: unknown) =>
   typeof value === 'string' && relativeClockRuntimes.has(value);
 
 export interface PlannedCase {
@@ -132,7 +136,7 @@ type Measurement = Pick<
   CampaignScenarioSpec,
   'expectedDetections' | 'negativeRuleIds' | 'syntheticDurationMs'
 >;
-function measurement(value: Measurement) {
+export function measurement(value: Measurement) {
   return [
     value.syntheticDurationMs,
     value.expectedDetections.map((e) => JSON.stringify([e.ruleId, e.episodeStartMs])).sort(),
@@ -140,7 +144,7 @@ function measurement(value: Measurement) {
   ];
 }
 
-function observationProblem(attempt: CampaignCaseResult) {
+export function observationProblem(attempt: CampaignCaseResult) {
   if (
     attempt.expectedDetections.some((e) => e.episodeStartMs > attempt.syntheticDurationMs) ||
     attempt.detections.some(
@@ -166,7 +170,7 @@ function observationProblem(attempt: CampaignCaseResult) {
   return undefined;
 }
 
-function builtinProblem(side: PlannedCase, attempt: CampaignCaseResult) {
+export function builtinProblem(side: PlannedCase, attempt: CampaignCaseResult) {
   const { plan, scenario } = side;
   if (
     plan.profile.profileId !== SUPPORTED_TEMPORAL_CAMPAIGN_PROFILE.profileId ||

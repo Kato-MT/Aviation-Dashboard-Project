@@ -254,6 +254,8 @@ Full-stream learned-model false alarms, first post-onset indication, detection d
 | FDW-CAM-011 | v2.2    | Explicitly continue a compatible cancelled temporal campaign from its verified committed prefix, retaining its immutable specification, completed and failed cases, runtime identity, repeat cancellation and full-matrix metrics.                                                                   |
 | FDW-CAM-012 | v2.2    | Compare two verified local campaign exports by planned case identity, preserve coverage and provenance, and report paired detection opportunities and nominal false alarms only for comparable completed cases.                                                                                      |
 | FDW-CAM-013 | v2.2    | Reproduce a selected completed synthetic case only after its generator identity, original parameters and versioned full-input fingerprint agree, keeping saved detector evidence separate and returning to the same comparison.                                                                      |
+| FDW-CAM-014 | v2.2    | Inspect bounded episode timing and every observed event independently of legacy first-onset matches, preserving historical and partial reports in the offline app and local history.                                                                                                                 |
+| FDW-CAM-015 | v2.2    | Compare determinate active states of uniquely matched windows on compatible saved inputs, retaining both time records, evaluator identities, coverage, and withheld outcomes.                                                                                                                        |
 
 ## v2.2 campaign history
 

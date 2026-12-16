@@ -1316,6 +1316,26 @@ td code {
   overflow-wrap: anywhere;
 }
 
+#campaign-episode-timing {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#campaign-episode-timing label {
+  display: block;
+  margin: 0.75rem 0 0.3rem;
+}
+#campaign-timing-case {
+  max-width: 100%;
+}
+#campaign-timing-detail article {
+  margin-block: 0.5rem;
+}
+#campaign-timing-detail summary {
+  padding-block: 0.5rem;
+  cursor: pointer;
+}
+
 .investigation-toolbar {
   padding: 0.9rem;
 }

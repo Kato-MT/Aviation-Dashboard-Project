@@ -1,4 +1,5 @@
 import { sha256Hex } from '../core/hash';
+import { assertEpisodeTiming } from './episodeTiming';
 import { computeCampaignMetrics } from './metrics';
 import {
   CAMPAIGN_SCHEMA_VERSION,
@@ -355,6 +356,16 @@ function assertCampaignCase(value: unknown, path: string): asserts value is Camp
   value.detections.forEach((entry, index) =>
     assertDetection(entry, `${path}.detections[${index}]`),
   );
+  if (value.episodeTiming !== undefined) {
+    if (value.status !== 'completed')
+      throw new Error(`${path}: failed cases cannot supply completed timing evidence.`);
+    assertEpisodeTiming(
+      value.episodeTiming,
+      value.syntheticDurationMs as number,
+      value.expectedDetections as CampaignExpectedDetection[],
+      value.detections as CampaignDetection[],
+    );
+  }
   requireArray(value.matchedDetections, `${path}.matchedDetections`);
   if (value.matchedDetections.length > MAX_CAMPAIGN_RULES_PER_CASE) {
     throw new Error(
