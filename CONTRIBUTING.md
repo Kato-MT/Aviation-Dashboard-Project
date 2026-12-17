@@ -43,6 +43,10 @@ test(verification): cover newly introduced findings
 docs(threat-model): document export boundary
 ```
 
+## Continuous integration
+
+CI runs on pushes to `main` and branches under `agent/`, `bugfix/`, `codex/`, `feat/`, `feature/`, `features/`, `fix/`, and `topic/`. A pull request targeting `main` runs a separate check on the proposed merge. Pushing a tag does not start CI. A successful CI run on `main`, including a manual run, can publish to GitHub Pages.
+
 ## Pull request gates
 
 A change is ready for review only when:

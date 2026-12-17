@@ -147,6 +147,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-CM-001    | Core branch coverage meets the configured 90 percent gate.                                  |
 | TC-CM-002    | Traceability checker rejects an unmapped requirement.                                       |
 | TC-CM-003    | Traceability checker rejects an unknown test ID.                                            |
+| TC-CM-004    | Only supported branches match CI once per push. Main PRs and manual runs remain enabled.    |
 
 ## v2.1 streaming, model, analytics, and assurance
 
