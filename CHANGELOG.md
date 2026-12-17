@@ -12,6 +12,10 @@ All notable changes are documented here. This project follows [Semantic Versioni
 - Save and reopen a selected interval with both endpoints, cursor and chart axis.
 - Inspect exact profile-compatible readings, elapsed gaps, local replay bookmarks and source-specific intervals in Monitor.
 
+### Changed
+
+- Run CI on pushes to `bugfix/`, `codex/`, `feat/`, `feature/`, `features/`, `fix/`, and `topic/` branches in addition to `main` and `agent/`.
+
 ### Fixed
 
 - Withhold numeric findings and pointwise previews for incompatible input units. Keep unit warnings, valid zeros and unaffected channels.

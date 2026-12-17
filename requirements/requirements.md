@@ -281,3 +281,9 @@ Full-stream learned-model false alarms, first post-onset indication, detection d
 | FDW-SEC-011 | v2.2    | The Investigation workspace shall preserve required controls and evidence at mobile, desktop, and 200 percent zoom layouts and shall have zero serious or critical automated accessibility findings at release.                  |
 | FDW-CM-011  | v2.2    | Normal and self-contained offline builds from the same commit shall include temporal inference and the worker-backed campaign path without runtime CDN or telemetry-upload requests.                                             |
 | FDW-CM-012  | v2.2    | Browser release tests shall exercise Investigation and campaign behavior in normal and offline builds at desktop and mobile viewports and shall confirm equivalent deterministic evidence for the same seed.                     |
+
+## Unreleased build and configuration changes
+
+| ID         | Release    | Requirement                                                                                                                                                                                                                |
+| ---------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FDW-CM-013 | Unreleased | Each push to `main` or a branch under `agent/`, `bugfix/`, `codex/`, `feat/`, `feature/`, `features/`, `fix/`, or `topic/` shall match exactly one CI branch filter. Other branches and tags shall not trigger CI on push. |
