@@ -15,7 +15,7 @@ git diff --exit-code -- models
 ```
 
 `pnpm ml:train` regenerates the model artifacts, evaluation reports, model cards,
-and parity evidence under `models/`. It runs three training scripts.
+and temporal parity fixtures under `models/`. It runs three training scripts.
 
 - `train_model.py` fits the pointwise robust covariance baseline and calibrates
   its Mahalanobis threshold on synthetic telemetry.
@@ -23,6 +23,15 @@ and parity evidence under `models/`. It runs three training scripts.
   synthetic window generator.
 - `train_temporal_integration_model.py` trains the v2 advisory model on the
   synthetic corpus exported by the TypeScript Investigation pipeline.
+
+Pointwise training leaves `models/inference_parity_v1.json` intact. It contains
+the reference score and tolerance shared by the Python and TypeScript tests.
+Run both checks to verify the scorers against that reference.
+
+```powershell
+python -m unittest discover -s tests/ml -p "test_training_pipeline.py"
+pnpm test tests/ml/learnedBaseline.test.ts
+```
 
 The covariance model is enabled by default only when held-out F1 is at least
 `0.85` and the false-positive rate is at most `0.05`. The learned detectors are

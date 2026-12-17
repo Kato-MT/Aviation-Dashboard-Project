@@ -67,6 +67,13 @@ class TemporalIntegrationTrainingTests(unittest.TestCase):
             false_positive_evidence["populationRateAtMostFivePercentEstablished"]
         )
 
+    def test_zero_false_positive_upper_bound_matches_binomial_probability(self) -> None:
+        for nominal_windows in (1, 40, 59):
+            with self.subTest(nominal_windows=nominal_windows):
+                upper = integration._clopper_pearson_upper(0, nominal_windows)
+                # At the upper limit, observing zero false positives has 5% probability.
+                self.assertAlmostEqual((1.0 - upper) ** nominal_windows, 0.05, places=12)
+
     def test_configuration_hash_covers_selection_corpus_and_threshold_contract(self) -> None:
         artifact, _, _, canonical_configuration = (
             integration.train_temporal_integration_model()
