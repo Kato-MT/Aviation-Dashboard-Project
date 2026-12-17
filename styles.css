@@ -758,6 +758,119 @@ label {
   font-size: 0.63rem;
 }
 
+.monitor-source,
+.chart-panel .eyebrow {
+  overflow-wrap: anywhere;
+}
+.trace-guide {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.clock-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+}
+
+.clock-controls select {
+  justify-self: start;
+  max-width: 100%;
+}
+
+#monitor-bookmark-controls {
+  grid-column: 1 / -1;
+}
+
+.clock-controls p {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: var(--muted);
+}
+.trace-guide summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.monitor-intervals summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.monitor-intervals p,
+.monitor-intervals time {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#monitor-interval-list {
+  padding-inline-start: 1.75rem;
+}
+#monitor-interval-list:empty {
+  display: none;
+}
+#monitor-interval-list li {
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--line);
+}
+.interval-endpoints {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+.interval-endpoints time {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+}
+.interval-compare {
+  margin-top: 0.65rem;
+}
+[data-interval-measurements] {
+  padding: 0.8rem;
+  margin-top: 0.5rem;
+  border-inline-start: 2px solid var(--line-strong);
+  overflow-wrap: anywhere;
+}
+[data-interval-measurements] h3,
+[data-interval-measurements] h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.88rem;
+}
+[data-interval-measurements] h4 {
+  margin-top: 0.65rem;
+}
+[data-interval-measurements] dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+}
+[data-interval-measurements] dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+[data-interval-measurements] dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.trace-guide p {
+  max-width: 78ch;
+}
+.monitor-source {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.reading-list .reading-note {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.reading-list dd,
+.chart-panel .panel-heading > strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
 .reading-list .reading-meter {
   grid-column: 1 / -1;
 }
@@ -835,6 +948,27 @@ meter::-moz-meter-bar {
 .empty-state,
 .empty-table {
   color: var(--quiet) !important;
+}
+#quarantine-filter {
+  max-width: 100%;
+}
+#quarantine-pagination:not([hidden]),
+.quarantine-jump {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+#quarantine-pagination {
+  margin-top: 0.65rem;
+}
+#quarantine-page {
+  width: 5rem;
+}
+#quarantine-list .quarantine-reasons {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
 }
 
 .chart-panel {
@@ -1174,7 +1308,32 @@ td code {
 }
 
 .campaign-controls {
-  grid-template-columns: minmax(260px, 1fr) auto auto;
+  grid-template-columns: minmax(180px, 1fr) repeat(3, auto);
+}
+
+#campaign-summary p,
+#campaign-open-status {
+  overflow-wrap: anywhere;
+}
+
+#campaign-episode-timing {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#campaign-episode-timing label {
+  display: block;
+  margin: 0.75rem 0 0.3rem;
+}
+#campaign-timing-case {
+  max-width: 100%;
+}
+#campaign-timing-detail article {
+  margin-block: 0.5rem;
+}
+#campaign-timing-detail summary {
+  padding-block: 0.5rem;
+  cursor: pointer;
 }
 
 .investigation-toolbar {
@@ -1345,6 +1504,137 @@ progress::-moz-progress-bar {
 
 .campaign-metrics .definition-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.campaign-comparison {
+  margin-top: 1.5rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--line-strong);
+  overflow-wrap: anywhere;
+}
+
+.campaign-comparison h4,
+.campaign-comparison details,
+.campaign-comparison label[for] {
+  margin: 1rem 0 0.5rem;
+}
+
+.comparison-inputs,
+.comparison-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.75rem 1.25rem;
+}
+
+.comparison-inputs {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+}
+
+.campaign-comparison :is(input, select, label) {
+  min-width: 0;
+  max-width: 100%;
+}
+.campaign-comparison p {
+  margin: 0.45rem 0;
+}
+.campaign-comparison summary {
+  cursor: pointer;
+}
+#campaign-signal-view pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.signal-actions {
+  margin-top: 1rem;
+}
+#campaign-signal-view {
+  width: min(54rem, calc(100% - 1.5rem));
+  max-height: 88vh;
+  max-height: 88dvh;
+  padding: clamp(1rem, 2.5vw, 1.6rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.45rem;
+}
+#campaign-signal-view::backdrop {
+  background: rgb(0 0 0 / 74%);
+}
+.signal-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.signal-wave {
+  height: clamp(11rem, 29vh, 17rem);
+  position: relative;
+  margin: 0.75rem 0;
+}
+#campaign-signal-reading {
+  font-family: var(--font-mono);
+}
+#campaign-signal-events li {
+  margin-block: 0.45rem;
+}
+#campaign-signal-events button {
+  margin-inline-start: 0.5rem;
+}
+#campaign-signal-view details {
+  margin-block: 1rem 0;
+}
+.campaign-comparison ul {
+  padding-inline-start: 1.3rem;
+}
+.campaign-comparison details > .comparison-sides {
+  margin-top: 0.65rem;
+}
+
+.comparison-inputs input[type='file'] {
+  min-height: 44px;
+  width: 100%;
+}
+.comparison-inputs input::file-selector-button {
+  min-height: 36px;
+  margin-right: 0.6rem;
+  padding: 0 0.65rem;
+}
+.comparison-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1.65rem;
+  max-width: 56rem;
+  margin: 0.45rem 0 0.95rem;
+}
+.comparison-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-top: 1px solid var(--line);
+  padding: 0.4rem 0;
+}
+.comparison-facts dt {
+  color: var(--quiet);
+}
+.comparison-facts dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .comparison-inputs,
+  .comparison-sides,
+  .comparison-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .hypothesis-row {

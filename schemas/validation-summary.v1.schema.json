@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Validation summary v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "receivedRecords",
+    "acceptedRecords",
+    "quarantinedRecords",
+    "fatal",
+    "issues",
+    "byCode"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "validation-summary.v1"
+    },
+    "receivedRecords": {
+      "$ref": "#/$defs/count"
+    },
+    "acceptedRecords": {
+      "$ref": "#/$defs/count"
+    },
+    "quarantinedRecords": {
+      "$ref": "#/$defs/count"
+    },
+    "fatal": {
+      "type": "boolean"
+    },
+    "issues": {
+      "$ref": "#/$defs/issueCounts",
+      "unevaluatedProperties": false
+    },
+    "byCode": {
+      "type": "array",
+      "maxItems": 17,
+      "items": {
+        "$ref": "#/$defs/issueCounts",
+        "properties": {
+          "code": {
+            "enum": [
+              "BLANK_VALUE",
+              "DUPLICATE_SOURCE",
+              "EMPTY_INPUT",
+              "INVALID_QUALITY_FLAG",
+              "INVALID_TIMESTAMP",
+              "MALFORMED_CSV",
+              "MISSING_HEADER",
+              "MISSING_SOURCE",
+              "MISSING_UNIT",
+              "MISSING_VALUE",
+              "NONFINITE_VALUE",
+              "NONNUMERIC_VALUE",
+              "PROFILE_MISMATCH",
+              "SAMPLE_LIMIT_EXCEEDED",
+              "SCHEMA_MISMATCH",
+              "UNSUPPORTED_SCHEMA_VERSION",
+              "UPLOAD_TOO_LARGE"
+            ]
+          }
+        },
+        "required": ["code"],
+        "unevaluatedProperties": false
+      }
+    }
+  },
+  "$defs": {
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "issueCounts": {
+      "type": "object",
+      "required": [
+        "occurrences",
+        "affectedRowCount",
+        "affectedRowNumbers",
+        "runLevelOccurrences",
+        "fatalOccurrences"
+      ],
+      "properties": {
+        "occurrences": {
+          "$ref": "#/$defs/count"
+        },
+        "affectedRowCount": {
+          "$ref": "#/$defs/count"
+        },
+        "affectedRowNumbers": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "runLevelOccurrences": {
+          "$ref": "#/$defs/count"
+        },
+        "fatalOccurrences": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    }
+  }
+}

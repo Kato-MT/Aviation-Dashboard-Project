@@ -26,6 +26,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-CSV-018  | File above 10 MiB is rejected before parsing.                                            |
 | TC-CSV-019  | Input above 250,000 samples is rejected explicitly.                                      |
 | TC-CSV-020  | Exactly 250,000 samples is handled according to the declared inclusive limit.            |
+| TC-CSV-021  | Verify CSV width, physical lines, mixed success and source opt-in evidence.              |
 | TC-JSON-001 | Supported versioned JSON normalizes successfully.                                        |
 | TC-JSON-002 | Unsupported major version blocks analysis.                                               |
 | TC-JSON-003 | Missing schema version blocks analysis.                                                  |
@@ -35,6 +36,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-JSON-007 | Hostile strings remain text in issue evidence.                                           |
 | TC-JSON-008 | Equivalent JSON and CSV produce equal canonical samples.                                 |
 | TC-JSON-009 | Equivalent JSON and CSV produce equal ordered findings.                                  |
+| TC-JSON-010 | Verify zoned clocks, calendar bounds, raw UTF-8 identity and row quarantine.             |
 | TC-PRO-001  | Included baseline profile accepts the included fixture.                                  |
 | TC-PRO-002  | Generic fixed-wing synthetic profile loads with declared version and channels.           |
 | TC-PRO-003  | Generic rotary-wing synthetic profile loads with declared version and channels.          |
@@ -69,6 +71,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-RULE-021 | Feed age at tolerance is handled as declared.                                                   |
 | TC-RULE-022 | Repeated identical analysis produces equivalent ordered findings.                               |
 | TC-RULE-023 | Validation and diagnostic findings remain distinguishable.                                      |
+| TC-RULE-024 | Check numeric rules across source-specific gaps, missing readings and incompatible units.       |
 
 ## v2.0 seeded faults and verification
 
@@ -106,6 +109,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-EXP-004   | CSV finding export contains stable evidence columns.                                        |
 | TC-EXP-005   | CSV cells beginning `=`, `+`, `-`, or `@` are neutralized.                                  |
 | TC-EXP-006   | Export filename removes untrusted path separators and control characters.                   |
+| TC-EXP-007   | Count repeated and unlocated issues, withhold submitted values and reject unknown codes.    |
 | TC-SEC-001   | Uploaded HTML-like timestamp renders as literal text.                                       |
 | TC-SEC-002   | Uploaded event-handler text does not create an event handler.                               |
 | TC-SEC-003   | Uploaded script-like text does not create a script element.                                 |
@@ -127,6 +131,14 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-UI-015    | Oversize failure after a valid run does not retain active prior counters.                   |
 | TC-UI-016    | Unsupported schema after a valid run does not retain active prior findings.                 |
 | TC-UI-017    | Rapid successive loads cannot commit an older request over a newer request.                 |
+| TC-UI-018    | Replay mixed units and zero. Check preview eligibility, stream declarations and exports.    |
+| TC-UI-019    | Verify bounded trace peaks, gaps, finding coverage, and the exact selected reading.         |
+| TC-UI-020    | Verify source elapsed axes, clock gaps, extrema and exact diagnostic replay.                |
+| TC-UI-021    | Restore a local bookmark and preserve replay on invalid or stale input.                     |
+| TC-UI-022    | Rank bounded source-local intervals with stable ties and replay either exact endpoint.      |
+| TC-UI-023    | Compare endpoint units, unavailable readings, signed changes, zero and numeric range.       |
+| TC-UI-024    | Restore a bound interval comparison and preserve the open view on invalid or stale input.   |
+| TC-UI-025    | Navigate quarantine pages, count distinct code matches and clear stale state on a new run.  |
 | TC-A11Y-001  | All four views are reachable and operable by keyboard.                                      |
 | TC-A11Y-002  | Alert controls activate with Enter and Space.                                               |
 | TC-A11Y-003  | Every replay icon control has a stable accessible name.                                     |
@@ -164,6 +176,10 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-STR-009  | Stale heartbeat produces stale health without UI-timer inference.                                              |
 | TC-STR-010  | Queue pressure keeps queue bounded and increments visible drop count.                                          |
 | TC-STR-011  | Reconnect backoff is bounded and reaches terminal state.                                                       |
+| TC-STR-012  | An evicted producer message increments only its source heartbeat count and the next run starts at zero.        |
+| TC-STR-013  | The health panel combines distinct sender and receiver losses and resets for a fresh demo.                     |
+| TC-STR-014  | Exhausted clients stop timers and reset their bounded retry budget on an explicit restart.                     |
+| TC-STR-015  | The workbench retains its exhausted connection status across health intervals and allows a disconnect.         |
 | TC-STR-016  | The simulator accepts port 65535 and rejects port 65536 during argument parsing.                               |
 | TC-STR-017  | Positive jitter respects whole and fractional caps without changing attempt exhaustion.                        |
 | TC-STR-021  | Stop cancels delayed and held data once. Normal completion still delivers the held sample.                     |
@@ -281,12 +297,21 @@ The source column records the intended evidence location, not a pass result. `Li
 | TC-CAM-012 | The browser worker client validates request identity, progress, deep result integrity, cancellation, evaluator error, worker error, message-deserialization error, watchdog timeout, timer cleanup, worker replacement, and one-active-request behavior.              | Linked: `tests/campaign/browserClient.test.ts`                                                                                |
 | TC-CAM-013 | The Investigation UI reports campaign progress without blocking replay, supports cancellation, renders partial or completed metrics and failures, and exports versioned evidence.                                                                                     | Linked: `tests/browser/workbench.spec.ts`, `tests/accessibility/workbench.spec.ts`                                            |
 | TC-CAM-014 | Direct campaign callers reject excessive seeds, matrices, specifications, results, detections, and calibration payloads before execution or deserialization.                                                                                                          | Linked: `tests/campaign/contracts.test.ts`                                                                                    |
+| TC-CAM-015 | A reopened export reproduces the saved status, counts and provenance with no campaign execution. Malformed, inconsistent, oversized or superseded reads preserve the last valid result and export.                                                                    | Linked: `tests/campaign/contracts.test.ts`, `tests/browser/campaign-reopen.spec.ts`                                           |
+| TC-CAM-016 | Continue a saved partial by scheduling only remaining matrix entries, preserving completed and failed cases across repeated cancellation and producing the same final evidence as an uninterrupted run.                                                               | Linked: `tests/campaign/continuation.test.ts`, `tests/browser/campaign-continue.spec.ts`                                      |
+| TC-CAM-017 | Reject stale runtime or damaged checkpoint evidence before scheduling and reject terminal responses that replace the saved prefix. Allow inspection of older reports without continuation evidence.                                                                   | Linked: `tests/campaign/continuation.test.ts`, `tests/campaign/browserClient.test.ts`                                         |
+| TC-CAM-018 | Compare reordered, partially shared synthetic plans, withheld measurements, failed attempts, nominal controls and individual rule changes. Retain the accepted pair after a rejected file.                                                                            | Linked: `tests/campaign/compare.test.ts`, `tests/browser/campaign-compare.spec.ts`                                            |
+| TC-CAM-019 | Capture the generated input hash before scoring and reproduce exact nominal and varied inputs with verified provenance, visible gaps, original event times, rejection of mismatches and preservation of the selected comparison case.                                 | Linked: `tests/campaign/reproduce.test.ts`, `tests/browser/campaign-signal.spec.ts`                                           |
+| TC-CAM-020 | Verify inclusive boundaries, overlap, unknown times, stable ordering, invalid evidence and selective display of timing in offline reports and history.                                                                                                                | Linked: `tests/campaign/episodeTiming.test.ts`, `tests/browser/campaign-timing.spec.ts`, `tests/analytics`                    |
+| TC-CAM-021 | Compare eligible active windows, verify identity and uncertainty checks, and inspect exact paired evidence using a keyboard.                                                                                                                                          | Linked: `tests/campaign/compareActiveTiming.test.ts`, `tests/browser/campaign-paired-timing.spec.ts`                          |
 | TC-TDB-001 | Ordered campaign migrations upgrade a v1 database, remain idempotent, create every required table, index, and queryable variation field, atomically roll back failed DDL, restore foreign keys, and permit the same deterministic case ID in different campaign runs. | Linked: `tests/analytics/test_temporal_campaign.py`                                                                           |
 | TC-TDB-002 | Foreign keys reject orphan campaign children and database integrity checks report both SQLite and foreign-key status.                                                                                                                                                 | Linked: `tests/analytics/test_temporal_campaign.py`                                                                           |
 | TC-TDB-003 | Repeated campaign ingestion preserves one run plus its case, variation, matched, missing, unexpected, and metric evidence without duplication.                                                                                                                        | Linked: `tests/analytics/test_temporal_campaign.py`                                                                           |
 | TC-TDB-004 | Malformed, unsupported, nonfinite, digest-forged, summary-forged, or partition-inconsistent campaign evidence is rejected without a partial run write.                                                                                                                | Linked: `tests/analytics/test_temporal_campaign.py`                                                                           |
 | TC-TDB-005 | Campaign reporting summarizes selected or latest run status, outcomes, core metrics, replay identity, and variations without duplicating stored result JSON, and rejects an unknown run.                                                                              | Linked: `tests/analytics/test_temporal_campaign.py`                                                                           |
 | TC-TDB-006 | Campaign-history validation rejects results over the case or byte limits and enforces explicit retained-payload and database quotas without partial writes or silent pruning.                                                                                         | Linked: `tests/analytics/test_temporal_campaign.py`                                                                           |
+| TC-TDB-007 | Retain the longer prefix, reject disagreements in calibration, metrics and replay plans, and preserve read snapshots and caller transactions under rollback, retry and concurrent first use.                                                                          | Linked: `tests/analytics/test_temporal_campaign.py`                                                                           |
+| TC-TDB-008 | Import a TypeScript-generated checkpoint with numeric and Unicode wire edge cases, verify equivalent spellings, and preserve history when an alias, forged digest, changed case or unrepresentable normalized text is rejected.                                       | Linked: `tests/analytics/test_temporal_campaign.py`, `tests/analytics/fixtures/wire-checkpoint.json`                          |
 
 ### Data boundary, accessibility, and offline browser release cases
 

@@ -9,7 +9,7 @@ import type {
   TelemetrySource,
   ValidationIssue,
 } from '../core/types';
-import { parseCsv, recordsToObjects } from './csv-parser';
+import { csvHeaders, namedCsvFields, parseCsv } from './csv-parser';
 import { assembleTelemetryRun } from './shared';
 
 export const LEGACY_CHANNELS = ['altitude', 'speed', 'fuel'] as const;
@@ -84,7 +84,7 @@ function parseRequiredNumber(
 
 export class LegacyCsvAdapter implements TelemetryAdapter<string> {
   readonly id = 'legacy-csv';
-  readonly version = '2.0.0';
+  readonly version = '2.1.0';
   readonly supportedSchemaVersions = ['legacy-flight-csv.v1'] as const;
 
   canHandle(input: string): boolean {
@@ -95,7 +95,9 @@ export class LegacyCsvAdapter implements TelemetryAdapter<string> {
   async parse(input: string, options: AdapterParseOptions = {}) {
     const inputBytes = utf8ByteLength(input);
     const parsed = parseCsv(input);
-    const { headers, rows } = recordsToObjects(parsed.records);
+    const headers = csvHeaders(parsed.records[0]);
+    const totalRows = Math.max(0, parsed.records.length - 1);
+    const headerLine = parsed.recordStartLines[0];
     const validationIssues: ValidationIssue[] = [];
     const quarantinedRows: QuarantinedRow[] = [];
     const samples: TelemetrySample[] = [];
@@ -109,16 +111,17 @@ export class LegacyCsvAdapter implements TelemetryAdapter<string> {
       });
     }
 
-    if (parsed.records.length === 1 && rows.length === 0) {
+    if (parsed.records.length === 1) {
       validationIssues.push({
         code: 'EMPTY_INPUT',
         disposition: 'fatal',
         message: 'CSV contains a header but no data rows.',
+        rowNumber: headerLine,
         expectedCondition: 'at least one telemetry data row',
       });
     }
 
-    validationIssues.push(...validateUploadLimits(inputBytes, rows.length, options.limits));
+    validationIssues.push(...validateUploadLimits(inputBytes, totalRows, options.limits));
     validationIssues.push(
       ...parsed.errors.map<ValidationIssue>((error) => ({
         code: 'MALFORMED_CSV',
@@ -144,6 +147,7 @@ export class LegacyCsvAdapter implements TelemetryAdapter<string> {
           code: 'MISSING_HEADER',
           disposition: 'fatal',
           message: `CSV header for canonical field '${canonicalField}' is missing.`,
+          rowNumber: headerLine,
           channel: canonicalField === 'timestamp' ? undefined : canonicalField,
           observedValue: headers,
           expectedCondition: `header '${sourceField ?? canonicalField}'`,
@@ -169,6 +173,7 @@ export class LegacyCsvAdapter implements TelemetryAdapter<string> {
         code: 'MALFORMED_CSV',
         disposition: 'fatal',
         message: `CSV contains duplicate headers: ${[...new Set(duplicateHeaders)].join(', ')}.`,
+        rowNumber: headerLine,
         observedValue: duplicateHeaders,
         expectedCondition: 'unique CSV headers',
       });
@@ -186,9 +191,24 @@ export class LegacyCsvAdapter implements TelemetryAdapter<string> {
     };
 
     if (!validationIssues.some((issue) => issue.disposition === 'fatal')) {
-      for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
-        const row = rows[rowIndex]!;
-        const rowNumber = rowIndex + 2;
+      for (let index = 1; index < parsed.records.length; index++) {
+        const cells = parsed.records[index]!;
+        const rowNumber = parsed.recordStartLines[index]!;
+        const row = namedCsvFields(headers, cells);
+        if (!row) {
+          const issue: ValidationIssue = {
+            code: 'MALFORMED_CSV',
+            disposition: 'recoverable',
+            sourceId,
+            rowNumber,
+            message: `CSV record starting on physical line ${rowNumber} has ${cells.length} fields. The header declares ${headers.length}. No fields were assigned.`,
+            observedValue: cells.length,
+            expectedCondition: `exactly ${headers.length} CSV fields as declared by the header`,
+          };
+          validationIssues.push(issue);
+          quarantinedRows.push({ rowNumber, sourceId, issues: [issue], raw: { cells } });
+          continue;
+        }
         const rowIssues: ValidationIssue[] = [];
         const rawTimestamp = row[fieldMappings.timestamp!];
         const parsedTimestamp =
@@ -265,7 +285,7 @@ export class LegacyCsvAdapter implements TelemetryAdapter<string> {
       adapterVersion: this.version,
       rawInput: input,
       inputBytes,
-      totalRows: rows.length,
+      totalRows,
       sources: [source],
       samples,
       quarantinedRows,

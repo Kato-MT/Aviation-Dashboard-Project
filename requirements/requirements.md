@@ -24,6 +24,8 @@
 | FDW-ING-014 | v2.0    | Inputs above 250,000 samples shall be rejected with an explicit error.                                                                          |
 | FDW-ING-015 | v2.0    | Every run shall include an SHA-256 hash of the exact input bytes.                                                                               |
 | FDW-ING-016 | v2.0    | Duplicate source declarations and incompatible profile/schema combinations shall block analysis.                                                |
+| FDW-ING-017 | v2.2    | Validate explicit-zone Gregorian sample times, preserve original timestamps, and explain quarantined JSON rows.                                 |
+| FDW-ING-018 | v2.2    | Validate CSV field count before channel assignment and retain the physical line and ordered fields of each width failure.                       |
 
 ## Profiles and deterministic diagnostics
 
@@ -79,6 +81,14 @@
 | FDW-UI-008 | v2.0    | Alert activation shall move replay to the associated sample and announce the change.                           |
 | FDW-UI-009 | v2.0    | UI rendering shall use immutable or request-scoped run state to prevent cross-load leakage.                    |
 | FDW-UI-010 | v2.0    | Long source IDs, rule evidence, and validation text shall wrap or scroll without hiding required controls.     |
+| FDW-UI-011 | v2.2    | Require exact profile units for numeric rules, Monitor and pointwise preview. Preserve zero and evidence gaps. |
+| FDW-UI-012 | v2.2    | Bound Monitor plots, preserve bucket extrema and show exact selections and finding/segment coverage.           |
+| FDW-UI-013 | v2.2    | Offer replay-order and source-local elapsed axes with exact record selection, elapsed extrema and clock gaps.  |
+| FDW-UI-014 | v2.2    | Restore an explicit local bookmark only on matching data, interpretation and accepted observation.             |
+| FDW-UI-015 | v2.2    | Rank positive adjacent intervals within the selected source and replay either original endpoint.               |
+| FDW-UI-016 | v2.2    | Show original Monitor endpoint readings and signed differences for finite profile-compatible pairs.            |
+| FDW-UI-017 | v2.2    | Reopen a bound interval comparison with its exact source-local endpoints, independent cursor and chart axis.   |
+| FDW-UI-018 | v2.2    | Inspect every quarantine row in bounded pages and filter by issue code with distinct row counts.               |
 
 ## Export and privacy
 
@@ -90,6 +100,7 @@
 | FDW-EXP-004 | v2.0    | Including source samples shall require a separate explicit user choice.                              |
 | FDW-EXP-005 | v2.0    | CSV exports shall neutralize cells that a spreadsheet may interpret as formulas.                     |
 | FDW-EXP-006 | v2.0    | Export filenames shall include safe version or run identity without using untrusted path characters. |
+| FDW-EXP-007 | v2.2    | Download a versioned validation summary of totals, fixed issue codes and distinct row locations.     |
 
 ## Accessibility, compatibility, and security
 
@@ -128,8 +139,8 @@
 | FDW-STR-002 | v2.1    | The protocol shall define `hello`, `telemetry`, `heartbeat`, and `end` messages with version, source, sequence, and timestamp.                      |
 | FDW-STR-003 | v2.1    | Streaming shall track multiple synthetic sources independently.                                                                                     |
 | FDW-STR-004 | v2.1    | Connection health shall expose transport state, heartbeat age, message rate, queue depth, and dropped count.                                        |
-| FDW-STR-005 | v2.1    | Reconnect shall use bounded backoff and terminate in an explicit state.                                                                             |
-| FDW-STR-006 | v2.1    | The receive queue shall be bounded and shall surface dropped-message counts.                                                                        |
+| FDW-STR-005 | v2.1    | Reconnect shall use bounded backoff, retain its terminal state after exhaustion, and allow an explicit new connection.                              |
+| FDW-STR-006 | v2.1    | The receive queue shall be bounded. The health panel shall count each producer or receiver queue eviction once across all sources.                  |
 | FDW-STR-007 | v2.1    | Communication injection shall cover disconnect, latency, jitter, drop, duplicate, reordering, stale heartbeat, schema mismatch, and queue pressure. |
 | FDW-STR-008 | v2.1    | Duplicate, out-of-order, stale, and incompatible messages shall produce source-specific evidence.                                                   |
 | FDW-STR-009 | v2.1    | Stopping the browser demo shall cancel delayed and held deliveries and normal completion even after sample generation ends.                         |
@@ -239,6 +250,12 @@ Full-stream learned-model false alarms, first post-onset indication, detection d
 | FDW-CAM-007 | v2.2    | Campaign results shall report calibration sample count, expected calibration error, Brier score, abstention rate, and deterministic bootstrap confidence intervals, including explicit unavailable values for empty evidence.                                                                        |
 | FDW-CAM-008 | v2.2    | The Investigation UI shall expose campaign progress, cancellation, completion or partial status, case counts, core metrics, contained failures, and a versioned evidence export without blocking other browser controls.                                                                             |
 | FDW-CAM-009 | v2.2    | Campaign specifications and results shall enforce low-level limits of 12 seeds, 372 matrix cases, 256 KiB per specification, 10 MiB per result, 128 detections per case, and 2,048 calibration observations per case, including worker and parser callers that bypass the UI.                        |
+| FDW-CAM-010 | v2.2    | The Scenario lab shall reopen local campaign.v1 exports offline, verify their structure, metrics, spec digest and run identity, present saved status and provenance, and preserve the last usable result if reading or validation fails.                                                             |
+| FDW-CAM-011 | v2.2    | Explicitly continue a compatible cancelled temporal campaign from its verified committed prefix, retaining its immutable specification, completed and failed cases, runtime identity, repeat cancellation and full-matrix metrics.                                                                   |
+| FDW-CAM-012 | v2.2    | Compare two verified local campaign exports by planned case identity, preserve coverage and provenance, and report paired detection opportunities and nominal false alarms only for comparable completed cases.                                                                                      |
+| FDW-CAM-013 | v2.2    | Reproduce a selected completed synthetic case only after its generator identity, original parameters and versioned full-input fingerprint agree, keeping saved detector evidence separate and returning to the same comparison.                                                                      |
+| FDW-CAM-014 | v2.2    | Inspect bounded episode timing and every observed event independently of legacy first-onset matches, preserving historical and partial reports in the offline app and local history.                                                                                                                 |
+| FDW-CAM-015 | v2.2    | Compare determinate active states of uniquely matched windows on compatible saved inputs, retaining both time records, evaluator identities, coverage, and withheld outcomes.                                                                                                                        |
 
 ## v2.2 campaign history
 
@@ -250,6 +267,8 @@ Full-stream learned-model false alarms, first post-onset indication, detection d
 | FDW-TDB-004 | v2.2    | Unsupported, nonfinite, cryptographically inconsistent, or internally contradictory campaign contracts shall be rejected before any partial database write.                                                                                                                                                                                                                            |
 | FDW-TDB-005 | v2.2    | Campaign analytics shall generate a concise selected-run or latest-run report containing status counts, detection outcomes, core metrics, replay identity, and variation summaries without duplicating the stored full result payload, and shall fail explicitly for an unknown requested run.                                                                                         |
 | FDW-TDB-006 | v2.2    | Campaign-history ingestion shall reject results over 10 MiB or 372 cases, cap retained result payloads at 64 MiB and the database at 128 MiB, and fail explicitly without silently pruning evidence.                                                                                                                                                                                   |
+| FDW-TDB-007 | v2.2    | History shall retain the longest matching case prefix, reject conflicting snapshots without loss, and keep reports and normalized evidence consistent during concurrent reads, retries, and imports.                                                                                                                                                                                   |
+| FDW-TDB-008 | v2.2    | Campaign history shall verify the producer’s spec digest and any saved checkpoint digest, preserve exact JavaScript numeric and Unicode meanings, and reject lossy inputs before retaining evidence.                                                                                                                                                                                   |
 
 ## v2.2 data boundary, accessibility, and offline assurance
 

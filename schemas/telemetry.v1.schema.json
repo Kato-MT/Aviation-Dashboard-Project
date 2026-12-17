@@ -45,7 +45,11 @@
         "properties": {
           "sourceId": { "type": "string", "minLength": 1 },
           "sequence": { "type": "integer", "minimum": 0 },
-          "timestamp": { "type": "string", "format": "date-time" },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Sample time with a four-digit Gregorian date, T, HH:mm:ss, optional fractional seconds and explicit Z or numeric ±HH:MM offset. The adapter normalizes to milliseconds and retains the original timestamp."
+          },
           "measurements": {
             "type": "object",
             "minProperties": 1,

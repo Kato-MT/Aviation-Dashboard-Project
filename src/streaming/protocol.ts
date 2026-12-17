@@ -29,6 +29,7 @@ export interface HeartbeatMessage extends StreamEnvelope {
   status: 'nominal' | 'degraded';
   uptimeMs: number;
   queueDepth: number;
+  /** Cumulative producer-queue losses for this source in the current run. */
   droppedMessages: number;
 }
 

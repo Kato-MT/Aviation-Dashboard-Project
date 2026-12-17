@@ -27,6 +27,7 @@ export interface StreamClientOptions {
   heartbeatStaleAfterMs: number;
   heartbeatDisconnectedAfterMs: number;
   webSocketFactory?: WebSocketFactory;
+  onConnectionOpen?: () => void;
   onMessage: (message: StreamMessage) => void;
   onProtocolError?: (errors: string[], raw: unknown) => void;
   onHealth?: (health: SourceHealth[]) => void;
@@ -69,8 +70,10 @@ export class ReconnectingStreamClient {
     this.stopped = false;
     this.knownSources.clear();
     this.endedSources.clear();
-    this.connect();
+    this.backoff.reset();
+    // A factory can fail synchronously. Arm the timer first so exhaustion can stop it.
     this.healthTimer = setInterval(() => this.publishHealth(), 1_000);
+    this.connect();
   }
 
   stop(): void {
@@ -105,6 +108,7 @@ export class ReconnectingStreamClient {
   }
 
   private readonly handleOpen = (): void => {
+    this.options.onConnectionOpen?.();
     this.backoff.reset();
   };
 
@@ -185,6 +189,7 @@ export class ReconnectingStreamClient {
     }
     const delay = this.backoff.nextDelay();
     if (delay === null) {
+      this.stop();
       this.options.onReconnectExhausted?.();
       return;
     }

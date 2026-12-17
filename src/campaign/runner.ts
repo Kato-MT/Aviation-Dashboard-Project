@@ -1,6 +1,12 @@
 import { sha256Hex } from '../core/hash';
+import { assertEpisodeTiming } from './episodeTiming';
 import { computeCampaignMetrics, emptyConfusionMatrix } from './metrics';
-import { assertCampaignSpec, stableCampaignStringify } from './serialization';
+import {
+  assertCampaignSpec,
+  continuationProblem,
+  stableCampaignStringify,
+  verifyCampaignResultIntegrity,
+} from './serialization';
 import {
   CAMPAIGN_SCHEMA_VERSION,
   type BuiltCampaignScenario,
@@ -257,7 +263,13 @@ function completedCase<TInput>(
     'syntheticDurationMs',
   );
   const classification = classifyDetections(expectedDetections, negativeRuleIds, detections);
+  if (evaluation.episodeTiming !== undefined)
+    assertEpisodeTiming(evaluation.episodeTiming, duration, expectedDetections, detections);
   return {
+    ...(evaluation.episodeTiming !== undefined
+      ? { episodeTiming: cloneJson(evaluation.episodeTiming) }
+      : {}),
+    ...(built.inputFingerprint ? { inputFingerprint: { ...built.inputFingerprint } } : {}),
     caseId: context.caseId,
     caseIndex: context.caseIndex,
     profile: { ...context.profile },
@@ -328,14 +340,35 @@ export async function runCampaign<TInput>(
   options: CampaignRunnerOptions = {},
 ): Promise<CampaignResult> {
   assertCampaignSpec(inputSpec);
+  if (
+    inputSpec.metadata.temporalRuntimeSha256 !== undefined &&
+    inputSpec.metadata.temporalRuntimeSha256 !== options.runtimeSha256
+  )
+    throw new Error('This specification is bound to a different campaign executor.');
   const spec = cloneJson(inputSpec);
   const matrix = buildCaseMatrix(spec);
   const replayManifest = await createReplayManifest(spec, matrix);
   const runId = `${spec.campaignId}-${replayManifest.specSha256.slice(0, 16)}`;
-  const cases: CampaignCaseResult[] = [];
+  let cases: CampaignCaseResult[] = [];
+  if (options.previous) {
+    const previous = structuredClone(options.previous);
+    await verifyCampaignResultIntegrity(previous);
+    if (!options.runtimeSha256) throw new Error('Continuation requires a bound executor.');
+    const problem = continuationProblem(previous, options.runtimeSha256);
+    if (problem) throw new Error(problem);
+    if (
+      stableCampaignStringify(previous.spec) !== stableCampaignStringify(spec) ||
+      stableCampaignStringify(previous.replayManifest) !== stableCampaignStringify(replayManifest)
+    ) {
+      throw new Error(
+        'Saved campaign does not match the requested specification and ordered replay matrix.',
+      );
+    }
+    cases = previous.cases;
+  }
   let cancelled = options.signal?.aborted === true;
 
-  for (const context of matrix) {
+  for (const context of matrix.slice(cases.length)) {
     if (options.signal?.aborted) {
       cancelled = true;
       reportProgress(options.onProgress, {

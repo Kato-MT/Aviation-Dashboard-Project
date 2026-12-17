@@ -11,12 +11,12 @@ Flight Diagnostics Workbench is a browser-based telemetry integration, diagnosti
 ## What the workbench demonstrates
 
 - Versioned CSV, JSON, browser-demo, and WebSocket adapters that produce one canonical telemetry model
-- Strict validation with visible quarantine for recoverable row errors and blocking for fatal schema errors
+- Strict validation with visible quarantine for recoverable row errors and blocking for fatal schema errors. In Diagnostics, filter **Quarantined rows** by issue code, step through 25 matching rows at a time, or enter a page number. The range counts matches in import order. Each row keeps its original input position and shows every recorded issue.
 - Stable rule IDs for value, rate, timing, sequence, freshness, schema, and profile checks
 - Seeded fault injection with reproducible evidence
 - Baseline-versus-candidate verification with resolved, persisting, and new finding classifications
 - Five views in a restrained, minimalist interface with labeled controls, keyboard paths, visible statuses, and responsive styling: Monitor, Diagnostics, Verification, Investigation, and Configuration
-- Versioned JSON verification reports and CSV finding exports without source data by default
+- Diagnostic and verification JSON, findings CSV, and a validation summary containing only counts, issue codes and row locations
 - Reproducibility evidence, including versions, adapter, SHA-256 input hash, counts, validation results, and findings
 - Optional v2.1 streaming, history analytics, and experimental learned-baseline analysis
 - Two explicitly separated temporal evidence tracks: a v1 research-only artifact with same-population baselines and a non-gating challenge, and a v2 production-integrated advisory artifact trained on the actual Investigation projection
@@ -90,9 +90,33 @@ Open the local URL printed by Vite. The application has no runtime CDN dependenc
 5. Use Investigation to reproduce a seeded temporal mission, review phase and fusion evidence, and optionally enable advisory hypotheses.
 6. Run a multi-seed campaign in the worker lab and review expected, missing, and unexpected detections.
 7. Load a candidate run in Verification and review resolved, persisting, and new findings.
-8. Export only the evidence needed. Source records are excluded unless explicitly selected.
+8. For validation counts alone, open **Diagnostics → Quarantined rows → Download validation summary**. The local file includes the whole run even when a filter is active. It counts repeated issues and distinct affected rows separately and identifies issues without a recorded row.
+
+Diagnostic and verification JSON retain validation messages, source and run identifiers, and observed values. Findings CSV includes source identifiers, observed values and supporting evidence. The Configuration checkbox adds source definitions, accepted samples and raw quarantined rows to run evidence JSON. The validation summary omits those details.
 
 The workbench enforces a 10 MiB upload limit and a 250,000-sample limit with explicit errors.
+
+### Review a replay in Monitor
+
+Open a synthetic CSV or a telemetry.v1 JSON file. Use **Chart axis** to switch between replay order and elapsed time from the selected source's first timestamp. Each step selects an actual record, even when times repeat or go backward. The charts show compatible values, including zero, and leave gaps where a reading is missing or its unit is incompatible. Diagnostics flags incompatible units and skips the affected numeric comparison. The pointwise preview also requires all five inputs in their declared units.
+
+Open **Largest observed intervals** to see the ten longest forward clock steps in that source. Choose **Start** or **End** to pause at an endpoint, or **Compare endpoint readings** to see both readings and the signed change. The workbench cannot infer conditions between records.
+
+Choose **Save bookmark** for the current observation, or **Save interval bookmark** in an open comparison. Keep the original telemetry separately. To resume, load the same file and profile, then choose **Open bookmark**. The saved cursor, chart axis and any selected interval return together. A mismatched file or bookmark leaves the open view intact.
+
+Try the included 85-record demo. Select **Elapsed time** and compare records 1 and 2. Altitude rises by 800 ft, speed rises by 120 kt and fuel falls by 0.4 percentage points. See the [desktop example](docs/examples/offline-replay-desktop.png) or [mobile example](docs/examples/offline-replay-mobile.png).
+
+### Reopen and compare campaign reports
+
+To revisit a campaign after closing the tab, use **Investigation → Scenario lab → Open campaign JSON** in either build and select a previously exported report. The workbench verifies its case evidence, derived metrics, configuration SHA-256 and run ID before showing the saved complete or cancelled result. The summary includes the original run time and the SHA-256 of the selected file. The file stays in memory for this tab. If the report fails validation, the current result remains available for inspection and export.
+
+For a compatible cancelled report, select **Continue remaining cases**. This runs the remaining scenarios locally using the saved seeds and settings. Committed successes and failures keep their original case evidence. Cancel again to export a longer partial report, or let the worker finish to export the full combined result. Reports from an older or different runtime remain available for inspection.
+
+New temporal reports bind their specification to the executing worker’s source and model digest. Cancelled reports also contain a checksum of the replay manifest and the committed cases. These hashes check local consistency. For a source change, rerun `node scripts/release/campaign-runtime-identity.mjs` and review the changed inputs before refreshing the descriptor with `--write`. The normal and standalone build commands require a current descriptor.
+
+Use **Compare saved campaigns** to choose two local reports. Select **Compare reports** and inspect a case. Where the generator and input hashes match, **Reproduce baseline signal** or **Reproduce candidate signal** opens the synthetic input alongside its saved evidence. Reopening a report and viewing its input do not rerun the campaign.
+
+Open **Supplemental episode timing** to inspect observations during an active window and its recovery. The comparison view reports paired active windows separately from first-onset counts. It shows which cases lack timing or compatible inputs.
 
 ## Architecture and assurance
 

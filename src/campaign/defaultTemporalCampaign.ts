@@ -7,12 +7,16 @@ import {
   type CampaignSpec,
 } from './types';
 
-export const DEFAULT_TEMPORAL_CAMPAIGN_SAMPLE_COUNT = 180;
-export const DEFAULT_TEMPORAL_CAMPAIGN_CADENCE_MS = 1_000;
-export const SUPPORTED_TEMPORAL_CAMPAIGN_PROFILE = {
-  profileId: 'generic-fixed-wing',
-  profileVersion: '1.0.0',
-} as const;
+import {
+  DEFAULT_TEMPORAL_CAMPAIGN_SAMPLE_COUNT,
+  DEFAULT_TEMPORAL_CAMPAIGN_CADENCE_MS,
+  SUPPORTED_TEMPORAL_CAMPAIGN_PROFILE,
+} from './temporalParameters';
+export {
+  DEFAULT_TEMPORAL_CAMPAIGN_SAMPLE_COUNT,
+  DEFAULT_TEMPORAL_CAMPAIGN_CADENCE_MS,
+  SUPPORTED_TEMPORAL_CAMPAIGN_PROFILE,
+} from './temporalParameters';
 
 export const DEFAULT_TEMPORAL_CAMPAIGN_VARIATIONS = [
   {
