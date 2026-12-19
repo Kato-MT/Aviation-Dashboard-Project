@@ -147,6 +147,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-CM-001    | Core branch coverage meets the configured 90 percent gate.                                  |
 | TC-CM-002    | Traceability checker rejects an unmapped requirement.                                       |
 | TC-CM-003    | Traceability checker rejects an unknown test ID.                                            |
+| TC-CM-004    | Only supported branches match CI once per push. Main PRs and manual runs remain enabled.    |
 
 ## v2.1 streaming, model, analytics, and assurance
 
@@ -165,6 +166,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-STR-011  | Reconnect backoff is bounded and reaches terminal state.                                                       |
 | TC-STR-016  | The simulator accepts port 65535 and rejects port 65536 during argument parsing.                               |
 | TC-STR-017  | Positive jitter respects whole and fractional caps without changing attempt exhaustion.                        |
+| TC-STR-021  | Stop cancels delayed and held data once. Normal completion still delivers the held sample.                     |
 | TC-ML-001   | Same generated-data config and seed reproduce the training dataset hash.                                       |
 | TC-ML-002   | Evaluation excludes training seeds and records held-out seeds.                                                 |
 | TC-ML-003   | Exported artifact has version, config hash, feature order, parameters, and hash.                               |

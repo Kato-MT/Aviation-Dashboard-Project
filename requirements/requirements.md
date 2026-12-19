@@ -132,6 +132,7 @@
 | FDW-STR-006 | v2.1    | The receive queue shall be bounded and shall surface dropped-message counts.                                                                        |
 | FDW-STR-007 | v2.1    | Communication injection shall cover disconnect, latency, jitter, drop, duplicate, reordering, stale heartbeat, schema mismatch, and queue pressure. |
 | FDW-STR-008 | v2.1    | Duplicate, out-of-order, stale, and incompatible messages shall produce source-specific evidence.                                                   |
+| FDW-STR-009 | v2.1    | Stopping the browser demo shall cancel delayed and held deliveries and normal completion even after sample generation ends.                         |
 | FDW-STR-010 | v2.1    | The simulator shall reject command-line ports outside 1 through 65535 before starting its WebSocket server.                                         |
 | FDW-STR-011 | v2.1    | The final reconnect delay shall stay within the configured maximum after jitter and rounding.                                                       |
 
@@ -261,3 +262,9 @@ Full-stream learned-model false alarms, first post-onset indication, detection d
 | FDW-SEC-011 | v2.2    | The Investigation workspace shall preserve required controls and evidence at mobile, desktop, and 200 percent zoom layouts and shall have zero serious or critical automated accessibility findings at release.                  |
 | FDW-CM-011  | v2.2    | Normal and self-contained offline builds from the same commit shall include temporal inference and the worker-backed campaign path without runtime CDN or telemetry-upload requests.                                             |
 | FDW-CM-012  | v2.2    | Browser release tests shall exercise Investigation and campaign behavior in normal and offline builds at desktop and mobile viewports and shall confirm equivalent deterministic evidence for the same seed.                     |
+
+## Unreleased build and configuration changes
+
+| ID         | Release    | Requirement                                                                                                                                                                                                                |
+| ---------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FDW-CM-013 | Unreleased | Each push to `main` or a branch under `agent/`, `bugfix/`, `codex/`, `feat/`, `feature/`, `features/`, `fix/`, or `topic/` shall match exactly one CI branch filter. Other branches and tags shall not trigger CI on push. |

@@ -266,6 +266,12 @@
       ]
     },
     {
+      "area": "ci-event-routing",
+      "requirements": ["FDW-CM-013"],
+      "tests": ["TC-CM-004"],
+      "evidencePaths": [".github/workflows/ci.yml", "tests/integration/ci-routing.test.ts"]
+    },
+    {
       "area": "release-evidence-and-claims",
       "requirements": ["FDW-CM-008", "FDW-CM-009", "FDW-CM-010"],
       "tests": ["TC-BUILD-001", "TC-BUILD-002", "TC-CM-002", "TC-CM-003"],
@@ -282,6 +288,7 @@
         "FDW-STR-006",
         "FDW-STR-007",
         "FDW-STR-008",
+        "FDW-STR-009",
         "FDW-STR-010",
         "FDW-STR-011"
       ],
@@ -298,7 +305,8 @@
         "TC-STR-010",
         "TC-STR-011",
         "TC-STR-016",
-        "TC-STR-017"
+        "TC-STR-017",
+        "TC-STR-021"
       ],
       "evidencePaths": ["tests/streaming"]
     },

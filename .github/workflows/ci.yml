@@ -5,6 +5,13 @@ on:
     branches:
       - main
       - 'agent/**'
+      - 'bugfix/**'
+      - 'codex/**'
+      - 'feat/**'
+      - 'feature/**'
+      - 'features/**'
+      - 'fix/**'
+      - 'topic/**'
   pull_request:
     branches:
       - main
