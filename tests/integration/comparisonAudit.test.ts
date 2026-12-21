@@ -88,3 +88,23 @@ it('TC-VER-009 keeps event identity and comparison order stable across translate
     expect(candidate?.fingerprint).toBe(baseline?.fingerprint);
   }
 });
+
+it('keeps duplicate-time violations distinct when only the second reading is repaired', async () => {
+  const first = '00:00,1000,600,90';
+  const { verification } = await compare([first, first], [first, '00:00,1000,510,90']);
+  expect(verification.status).toBe('pass');
+  expect(verification.resolved).toMatchObject([
+    { baseline: { ruleId: 'baseline.overspeed', sampleIndex: 1, rowNumber: 3 } },
+  ]);
+  const retained = verification.persisting.filter(
+    (entry) => entry.baseline?.ruleId === 'baseline.overspeed',
+  );
+  expect(retained).toMatchObject([
+    {
+      baseline: { sampleIndex: 0, rowNumber: 2 },
+      candidate: { sampleIndex: 0, rowNumber: 2 },
+    },
+  ]);
+  expect(verification.resolved[0]?.baseline?.timestamp).toBe(retained[0]?.candidate?.timestamp);
+  expect(verification.resolved[0]?.fingerprint).not.toBe(retained[0]?.fingerprint);
+});
