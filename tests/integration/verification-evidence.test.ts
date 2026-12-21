@@ -22,3 +22,16 @@ it('TC-VER-004 separates a repair, a changed violation and a regression in one s
   });
   expect(result.newlyIntroduced[0]?.candidate?.ruleId).toBe('core.range.fuel');
 });
+
+it('blocks a comparison when a fatal baseline would make valid candidate findings look new', async () => {
+  const baseline = await legacyCsvAdapter.parse('timestamp,speed_kts\n00:00,200');
+  const candidate = await legacyCsvAdapter.parse(header + '\n00:00,1000,600,90');
+  const result = createVerificationRun(baseline, analyze(baseline), candidate, analyze(candidate));
+
+  expect(baseline.fatal).toBe(true);
+  expect(candidate.fatal).toBe(false);
+  expect(result.newlyIntroduced.map((item) => item.candidate?.ruleId)).toContain(
+    'baseline.overspeed',
+  );
+  expect(result.status).toBe('blocked');
+});
