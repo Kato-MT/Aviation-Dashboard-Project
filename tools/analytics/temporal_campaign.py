@@ -903,6 +903,27 @@ def campaign_integrity_check(connection: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
+def _run_limit(value: str) -> int:
+    limit = int(value)
+    if not 1 <= limit <= 100:
+        raise argparse.ArgumentTypeError("limit must be between 1 and 100")
+    return limit
+
+
+def _list_runs(connection: sqlite3.Connection, limit: int) -> list[dict[str, Any]]:
+    rows = connection.execute(
+        """
+        SELECT campaign_run_id, campaign_id, created_at, status,
+               planned_cases, completed_cases, failed_cases, remaining_cases
+        FROM campaign_runs
+        ORDER BY created_at DESC, campaign_run_id DESC
+        LIMIT ?
+        """,
+        (limit,),
+    )
+    return [dict(row) for row in rows]
+
+
 def campaign_report(
     connection: sqlite3.Connection, run_id: str | None = None
 ) -> dict[str, Any]:
@@ -1015,6 +1036,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ingest_parser = subparsers.add_parser("ingest")
     ingest_parser.add_argument("result", type=Path)
     subparsers.add_parser("integrity")
+    runs_parser = subparsers.add_parser("list-runs", help="Find recent run IDs for report --run-id")
+    runs_parser.add_argument("--limit", type=_run_limit, default=20, help="1 to 100 runs (default 20)")
     report_parser = subparsers.add_parser("report")
     report_parser.add_argument("--run-id")
     args = parser.parse_args(argv)
@@ -1027,6 +1050,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             output: Any = {"migrated": True}
         elif args.command == "ingest":
             output = {"runId": ingest_campaign_result(connection, _load_json(args.result))}
+        elif args.command == "list-runs":
+            output = {"runs": _list_runs(connection, args.limit)}
         elif args.command == "integrity":
             output = campaign_integrity_check(connection)
         else:

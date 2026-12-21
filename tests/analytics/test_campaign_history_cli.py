@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_temporal_campaign import _campaign_result
+from test_temporal_campaign import _campaign_result, _seal_campaign_result
 from tools.analytics.temporal_campaign import (
     connect_campaign_database,
     ingest_campaign_result,
@@ -46,3 +46,34 @@ class CampaignHistoryCliTests(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertEqual(report["foreignKeyViolations"][0]["table"], "campaign_detections")
         self.assertEqual(broken.returncode, 1)
+
+    def store_run(self, campaign_id: str, created_at: str) -> str:
+        result = _campaign_result()
+        result.update(campaignId=campaign_id, createdAt=created_at)
+        return ingest_campaign_result(self.connection, _seal_campaign_result(result))
+
+    def list_runs(self, *args: str) -> list[dict]:
+        result = self.cli("list-runs", *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)["runs"]
+
+    def test_recent_runs_are_bounded_and_exclude_stored_payloads(self) -> None:
+        self.assertEqual(self.list_runs(), [])
+        recent = self.store_run("latest", "2026-07-17T00:01:00.000Z")
+        self.store_run("older", "2026-07-17T00:00:00.000Z")
+        self.assertEqual(self.list_runs("--limit", "1"), [{
+            "campaign_run_id": recent,
+            "campaign_id": "latest",
+            "created_at": "2026-07-17T00:01:00.000Z",
+            "status": "completed",
+            "planned_cases": 1,
+            "completed_cases": 1,
+            "failed_cases": 0,
+            "remaining_cases": 0,
+        }])
+        for limit in ("-1", "0", "101"):
+            with self.subTest(limit=limit):
+                invalid = self.cli("list-runs", "--limit", limit)
+                self.assertEqual(invalid.returncode, 2)
+                self.assertIn("between 1 and 100", invalid.stderr)
+                self.assertEqual(invalid.stdout, "")
