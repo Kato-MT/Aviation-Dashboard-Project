@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import configurationManifest from '../../models/model_configuration_manifest_v1.json';
 import {
+  modelRegistry,
   robustCovarianceRegistryEntry,
   temporalFaultRegistryEntry,
   temporalFaultResearchRegistryEntry,
@@ -86,3 +87,20 @@ describe('model registry evidence identities', () => {
     }
   });
 });
+
+it.each(modelRegistry.entries)(
+  'checks $registryEntryId@$modelVersion against the published evaluation',
+  async (entry) => {
+    const root = fileURLToPath(new URL('../..', import.meta.url));
+    const artifact = JSON.parse(await readFile(`${root}/${entry.evidence.training.path}`, 'utf8'));
+    const report = JSON.parse(await readFile(`${root}/${entry.evidence.evaluation.path}`, 'utf8'));
+
+    expect(report).toMatchObject({
+      modelVersion: entry.modelVersion,
+      artifactVersion: entry.artifact.artifactVersion,
+      enabledByDefault: artifact.enabledByDefault,
+    });
+    expect(report.qualityGate).toEqual(artifact.qualityGate);
+    expect(report.evaluation).toEqual(artifact.evaluation);
+  },
+);
