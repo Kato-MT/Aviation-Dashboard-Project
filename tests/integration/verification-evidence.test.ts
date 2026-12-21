@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest';
-import { legacyCsvAdapter } from '../../src/adapters';
+import { legacyCsvAdapter, versionedJsonAdapter } from '../../src/adapters';
 import { analyzeTelemetryRun } from '../../src/core';
 import type { TelemetryRun } from '../../src/core/types';
 import { includedBaselineProfile } from '../../src/profiles';
 import { createVerificationRun } from '../../src/verification';
+
+import { versionedDocument } from '../core/helpers';
 
 const header = 'timestamp,altitude_ft,speed_kts,fuel_pct';
 const analyze = (run: TelemetryRun) => analyzeTelemetryRun(run, includedBaselineProfile);
@@ -34,4 +36,20 @@ it('blocks a comparison when a fatal baseline would make valid candidate finding
     'baseline.overspeed',
   );
   expect(result.status).toBe('blocked');
+});
+
+it('TC-VER-008 matches the same event across CSV and JSON while preserving distinct provenance', async () => {
+  const baseline = await legacyCsvAdapter.parse(header + '\n00:00,1000,600,90');
+  const candidate = await versionedJsonAdapter.parse(versionedDocument(baseline));
+  const result = createVerificationRun(baseline, analyze(baseline), candidate, analyze(candidate));
+
+  expect(result.status).toBe('pass');
+  expect(result.summary).toEqual({ resolved: 0, persisting: 1, newlyIntroduced: 0 });
+  expect(result.provenance).toMatchObject({
+    baselineAdapterId: legacyCsvAdapter.id,
+    candidateAdapterId: versionedJsonAdapter.id,
+  });
+  expect(result.baseline.datasetSha256).toBe(baseline.provenance.datasetSha256);
+  expect(result.candidate.datasetSha256).toBe(candidate.provenance.datasetSha256);
+  expect(result.baseline.datasetSha256).not.toBe(result.candidate.datasetSha256);
 });
