@@ -10,12 +10,8 @@ Describe the outcome and the smallest coherent change that produced it.
 
 ## Verification
 
-- [ ] `pnpm validate`
-- [ ] `pnpm test:coverage`
-- [ ] `pnpm build`
-- [ ] `pnpm build:offline`
+- [ ] `pnpm validate` passed, including traceability, coverage and both builds
 - [ ] `pnpm test:e2e`, when browser behavior changes
-- [ ] `pnpm requirements:check`
 - [ ] Failure paths and boundary values tested
 
 Paste command results or link the exact CI run. Do not mark a result complete unless it was observed.
