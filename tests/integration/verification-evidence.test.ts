@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { legacyCsvAdapter, versionedJsonAdapter } from '../../src/adapters';
 import { analyzeTelemetryRun } from '../../src/core';
 import type { TelemetryRun } from '../../src/core/types';
+import { serializeDiagnosticReport } from '../../src/export';
 import { includedBaselineProfile } from '../../src/profiles';
 import { createVerificationRun } from '../../src/verification';
 
@@ -52,4 +53,19 @@ it('TC-VER-008 matches the same event across CSV and JSON while preserving disti
   expect(result.baseline.datasetSha256).toBe(baseline.provenance.datasetSha256);
   expect(result.candidate.datasetSha256).toBe(candidate.provenance.datasetSha256);
   expect(result.baseline.datasetSha256).not.toBe(result.candidate.datasetSha256);
+});
+
+it('TC-EXP-002 keeps quarantined row payloads out of a later default export after opt-in', async () => {
+  const run = await legacyCsvAdapter.parse(
+    header + ',note\n00:00,1000,200,90,accepted\n00:10,invalid,210,85,quarantine-marker',
+  );
+  const analysis = analyze(run);
+  const detailed = serializeDiagnosticReport(run, analysis, undefined, { includeSourceData: true });
+  const standard = serializeDiagnosticReport(run, analysis);
+
+  expect(detailed).toContain('quarantine-marker');
+  expect(standard).not.toContain('quarantine-marker');
+  expect(JSON.parse(standard).run.quarantinedRows).toEqual([
+    { rowNumber: 3, sourceId: run.sources[0]?.sourceId, issueCodes: ['NONNUMERIC_VALUE'] },
+  ]);
 });
