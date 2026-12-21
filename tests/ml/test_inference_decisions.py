@@ -28,3 +28,28 @@ class InferenceDecisionTests(unittest.TestCase):
         self.assertEqual(result["predictedLabel"], "nominal")
         self.assertFalse(result["abstained"])
         self.assertFalse(result["anomalous"])
+
+    def test_out_of_radius_fault_abstains_without_losing_ranked_evidence(self) -> None:
+        prototypes = {label: [[50.0]] for label in integration.LABELS}
+        prototypes.update({"fuel-leak": [[2.0]], "stuck-value": [[3.0]], "gain-error": [[-3.0]]})
+        result = integration._predict(
+            features=[0.0],
+            center=[0.0],
+            scale=[1.0],
+            class_prototypes=prototypes,
+            radii=dict.fromkeys(integration.LABELS, 1.0),
+            relative_score_threshold=0.0,
+            similarity_temperature=1.0,
+            anomaly_margin_threshold=0.0,
+            nominal_prototypes=[[20.0]],
+            anomaly_distance_threshold=1.0,
+        )
+
+        self.assertEqual(result["nearestLabel"], "fuel-leak")
+        self.assertEqual(result["predictedLabel"], "unknown")
+        self.assertTrue(result["abstained"])
+        self.assertFalse(result["anomalous"])
+        self.assertEqual(
+            [item["faultType"] for item in result["hypotheses"]],
+            ["fuel-leak", "gain-error", "stuck-value"],
+        )
