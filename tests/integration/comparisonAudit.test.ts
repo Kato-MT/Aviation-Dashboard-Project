@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { legacyCsvAdapter } from '../../src/adapters';
 import { analyzeTelemetryRun } from '../../src/core';
-import { serializeDiagnosticReport } from '../../src/export';
+import { parseCsv } from '../../src/adapters/csv-parser';
+import { exportFindingsCsv, serializeDiagnosticReport } from '../../src/export';
 import { includedBaselineProfile } from '../../src/profiles';
 import { createVerificationRun } from '../../src/verification';
 
@@ -140,4 +141,35 @@ it('TC-VER-007 exports a clean candidate without losing the baseline repair reco
     },
   });
   expect(snapshot.verification.resolved[0]).not.toHaveProperty('candidate');
+});
+
+it('TC-EXP-004 joins an exported rate finding to the regression and both contributing samples', async () => {
+  const start = '00:00,1000,200,90';
+  const { analysis, verification } = await compare(
+    [start, '00:10,1000,210,90'],
+    [start, '00:10,1000,600,90'],
+  );
+  const change = verification.newlyIntroduced.find(
+    (entry) => entry.candidate?.ruleId === 'core.rate.speed',
+  );
+  expect(change).toBeDefined();
+  const { records, errors } = parseCsv(exportFindingsCsv(analysis.findings));
+  expect(errors).toEqual([]);
+  const [columns, ...rows] = records;
+  const entries = rows.map((row) => Object.fromEntries(columns!.map((key, i) => [key, row[i]])));
+  expect(entries).toHaveLength(2);
+  const rate = entries.find((row) => row['finding_id'] === change!.fingerprint);
+  expect(rate).toMatchObject({
+    rule_id: 'core.rate.speed',
+    source_id: 'synthetic-a',
+    channel: 'speed',
+    sample_index: '1',
+    row_number: '3',
+    observed_value: '40',
+  });
+  expect(JSON.parse(rate!['evidence']!)).toMatchObject({
+    sampleIndices: [0, 1],
+    previousValue: 200,
+    elapsedMs: 10000,
+  });
 });
