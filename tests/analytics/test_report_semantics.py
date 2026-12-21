@@ -67,3 +67,25 @@ class HistoryReportTests(unittest.TestCase):
         self.assertEqual(failures, [{
             "requirement_id": "REQ-A", "failures": 2, "latest_failure": "2026-01-02T12:00:00Z",
         }])
+
+    def test_fault_replay_preserves_per_scenario_denominators(self) -> None:
+        report = {
+            "runId": "original",
+            "injectedFaults": [
+                {"faultId": "a", "scenarioId": "lag", "detected": True},
+                {"faultId": "b", "scenarioId": "lag", "detected": False},
+                {"faultId": "c", "scenarioId": "drift", "detected": False},
+            ],
+        }
+        ingest_verification_report(self.db, report)
+        ingest_verification_report(self.db, report)
+        ingest_verification_report(self.db, {
+            "runId": "repeat",
+            "injectedFaults": [{"faultId": "a", "scenarioId": "lag", "detected": True}],
+        })
+
+        coverage = run_analytical_queries(self.db)["injected_fault_coverage"]
+        self.assertEqual(coverage, [
+            {"scenario_id": "drift", "injections": 1, "detected": 0, "detection_rate": 0.0},
+            {"scenario_id": "lag", "injections": 3, "detected": 2, "detection_rate": 0.666667},
+        ])
