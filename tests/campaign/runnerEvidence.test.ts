@@ -57,3 +57,29 @@ it('keeps run identity stable across key order but binds it to the bootstrap set
   expect(changed.runId).not.toBe(first.runId);
   await verifyCampaignResultIntegrity(changed);
 });
+
+it('keeps the original plan when a progress consumer edits the next run', async () => {
+  const plan = spec();
+  const result = await runCampaign(
+    plan,
+    {
+      buildScenario: ({ seed }) => ({ input: seed }),
+      evaluateScenario: () => ({
+        detections: [{ ruleId: 'drift', detectedAtMs: 125 }],
+        calibration: [],
+      }),
+    },
+    {
+      onProgress: ({ completedCases }) => {
+        if (completedCases !== 1) return;
+        plan.seeds[1] = 42;
+        plan.scenarios[0]!.expectedDetections[0]!.episodeStartMs = 200;
+      },
+    },
+  );
+
+  expect(result.spec).toEqual(spec());
+  expect(result.cases.map(({ seed }) => seed)).toEqual([11, 12]);
+  expect(result.cases[1]!.matchedDetections[0]!.timeToDetectionMs).toBe(25);
+  await verifyCampaignResultIntegrity(result);
+});
