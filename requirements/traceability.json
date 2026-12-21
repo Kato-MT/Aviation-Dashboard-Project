@@ -347,7 +347,8 @@
         "FDW-DB-003",
         "FDW-DB-004",
         "FDW-DB-005",
-        "FDW-DB-006"
+        "FDW-DB-006",
+        "FDW-DB-007"
       ],
       "tests": [
         "TC-DB-001",
@@ -356,7 +357,8 @@
         "TC-DB-004",
         "TC-DB-005",
         "TC-DB-006",
-        "TC-DB-007"
+        "TC-DB-007",
+        "TC-DB-008"
       ],
       "evidencePaths": ["tests/analytics"]
     },

@@ -150,18 +150,19 @@
 
 ## v2.1 history and advanced assurance
 
-| ID          | Release | Requirement                                                                                                                    |
-| ----------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| FDW-DB-001  | v2.1    | SQLite history shall include runs, sources, findings, injected faults, requirement results, benchmarks, and model evaluations. |
-| FDW-DB-002  | v2.1    | Every SQLite connection shall enable foreign keys and run integrity checks.                                                    |
-| FDW-DB-003  | v2.1    | Schema changes shall use ordered transactional migrations and documented indexes.                                              |
-| FDW-DB-004  | v2.1    | Analytics shall provide at least ten documented parameterized queries.                                                         |
-| FDW-DB-005  | v2.1    | Trend reports shall cover recurring faults, regressions, profile comparisons, performance, and model quality.                  |
-| FDW-DB-006  | v2.1    | Model evaluation imports shall require all four pointwise scores as numbers from 0 through 1 before recording the evaluation.  |
-| FDW-ADV-001 | v2.1    | Parser fuzzing and property-based tests shall preserve invariants and report reproducible failing seeds.                       |
-| FDW-ADV-002 | v2.1    | Mutation testing shall publish the measured score and surviving mutants without a preset success claim.                        |
-| FDW-ADV-003 | v2.1    | Benchmarks shall record reproducible results for 1,000, 10,000, and 100,000 samples.                                           |
-| FDW-ADV-004 | v2.1    | An optional development container shall be added only after native Windows and CI setup are stable.                            |
+| ID          | Release    | Requirement                                                                                                                                                                                                   |
+| ----------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FDW-DB-001  | v2.1       | SQLite history shall include runs, sources, findings, injected faults, requirement results, benchmarks, and model evaluations.                                                                                |
+| FDW-DB-002  | v2.1       | Every SQLite connection shall enable foreign keys and run integrity checks.                                                                                                                                   |
+| FDW-DB-003  | v2.1       | Schema changes shall use ordered transactional migrations and documented indexes.                                                                                                                             |
+| FDW-DB-004  | v2.1       | Analytics shall provide at least ten documented parameterized queries.                                                                                                                                        |
+| FDW-DB-005  | v2.1       | Trend reports shall cover recurring faults, regressions, profile comparisons, performance, and model quality.                                                                                                 |
+| FDW-DB-006  | v2.1       | Model evaluation imports shall require all four pointwise scores as numbers from 0 through 1 before recording the evaluation.                                                                                 |
+| FDW-DB-007  | Unreleased | The CLI shall list sections without opening history, export selected queries once in the requested order, keep table cells intact, protect report inputs and preserve existing reports on failed replacement. |
+| FDW-ADV-001 | v2.1       | Parser fuzzing and property-based tests shall preserve invariants and report reproducible failing seeds.                                                                                                      |
+| FDW-ADV-002 | v2.1       | Mutation testing shall publish the measured score and surviving mutants without a preset success claim.                                                                                                       |
+| FDW-ADV-003 | v2.1       | Benchmarks shall record reproducible results for 1,000, 10,000, and 100,000 samples.                                                                                                                          |
+| FDW-ADV-004 | v2.1       | An optional development container shall be added only after native Windows and CI setup are stable.                                                                                                           |
 
 ## v2.2 model registry and deterministic authority
 
@@ -183,7 +184,7 @@
 | FDW-FUS-001 | v2.2    | The fusion estimator shall causally combine redundant barometric and GPS altitude with inertial and barometric vertical-rate observations using strictly increasing normalized timestamps.                                 |
 | FDW-FUS-002 | v2.2    | Every fusion update shall retain predicted, observed, and estimated state, innovations, normalized residuals, Kalman gains, missing-sensor evidence, and 95 percent altitude and vertical-rate uncertainty bounds.         |
 | FDW-FUS-003 | v2.2    | Missing redundant observations shall remain explicit `null` measurements, cause prediction-only processing for the unavailable sensors, and increase uncertainty rather than being replaced with fabricated measurements.  |
-| FDW-FUS-004 | v2.2    | Nonfinite observations and non-increasing timestamps shall be rejected explicitly, and valid fusion outputs and uncertainty evidence shall remain finite.                                                                  |
+| FDW-FUS-004 | v2.2    | Nonfinite observations and non-increasing timestamps shall be rejected explicitly without changing the filter state, and valid fusion outputs and uncertainty evidence shall remain finite.                                |
 
 ## v2.2 seeded temporal scenarios
 
