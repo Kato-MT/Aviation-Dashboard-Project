@@ -103,3 +103,28 @@ it('TC-RULE-018 reports each frozen rotor segment once despite sub-tolerance jit
     },
   ]);
 });
+
+it('TC-RULE-017 keeps simultaneous opposing rate changes separate across sources', async () => {
+  const readings = [
+    { ...rotary(0, 500), sourceId: 'bravo' },
+    rotary(0, 100),
+    { ...rotary(1, 450), sourceId: 'bravo' },
+    rotary(1, 160),
+  ];
+  const result = await analyze(genericRotaryWingProfile, readings);
+  expect(result.findings).toMatchObject([
+    {
+      sourceId: 'alpha',
+      ruleId: 'rotary.rate.rotor-speed',
+      observedValue: 120,
+      evidence: { sampleIndices: [1, 3], elapsedMs: 500 },
+    },
+    {
+      sourceId: 'bravo',
+      ruleId: 'rotary.rate.rotor-speed',
+      observedValue: -100,
+      evidence: { sampleIndices: [0, 2], elapsedMs: 500 },
+    },
+  ]);
+  expect(new Set(result.findings.map(({ fingerprint }) => fingerprint)).size).toBe(2);
+});
