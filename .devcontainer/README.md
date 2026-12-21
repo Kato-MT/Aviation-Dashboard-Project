@@ -8,8 +8,6 @@ The required `development-container` job in `.github/workflows/ci.yml` uses the 
 
 ```powershell
 pnpm validate
-pnpm build
-pnpm build:offline
 ```
 
 The job's result feeds the aggregate `CI required` check. Browser and accessibility assurance remains in the dedicated Chromium job. The container configuration contains no project credentials or user data. To run the browser suite interactively inside it, install Chromium with `pnpm exec playwright install --with-deps chromium`, then run `pnpm test:e2e`.

@@ -66,11 +66,12 @@ Open the local URL printed by Vite. The application has no runtime CDN dependenc
 | Command                   | Purpose                                                                          |
 | ------------------------- | -------------------------------------------------------------------------------- |
 | `pnpm dev`                | Start the local Vite development server                                          |
-| `pnpm validate`           | Run the local validation bundle; browser and accessibility gates remain separate |
+| `pnpm validate`           | Check requirements, format, lint, types, both builds, coverage, and Python tests |
 | `pnpm test:coverage`      | Run core coverage with the configured branch gate                                |
 | `pnpm test:e2e`           | Run browser, accessibility, and responsive checks                                |
 | `pnpm mutation`           | Run mutation testing for the deterministic core                                  |
 | `pnpm build`              | Create the GitHub Pages build                                                    |
+| `pnpm build:all`          | Check types once and build both Pages and the offline artifact                   |
 | `pnpm build:offline`      | Create a self-contained offline HTML artifact                                    |
 | `pnpm simulator`          | Start the local synthetic WebSocket simulator                                    |
 | `pnpm benchmark`          | Run reproducible parser and deterministic-rule benchmarks                        |

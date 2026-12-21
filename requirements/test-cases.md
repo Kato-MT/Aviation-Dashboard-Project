@@ -148,6 +148,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-CM-002    | Traceability checker rejects an unmapped requirement.                                       |
 | TC-CM-003    | Traceability checker rejects an unknown test ID.                                            |
 | TC-CM-004    | Only supported branches match CI once per push. Main PRs and manual runs remain enabled.    |
+| TC-CM-005    | Check early traceability, standalone type safety and one run per gate in each job.          |
 
 ## v2.1 streaming, model, analytics, and assurance
 

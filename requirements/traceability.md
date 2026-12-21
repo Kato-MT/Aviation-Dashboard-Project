@@ -30,6 +30,7 @@ The v2.2 catalog also labels release-required cases as `Linked` or `Pending`. `L
 | Build and offline                    | FDW-CM-001..003                    | TC-BUILD-001..005                                  | `tests/browser`, `.github/workflows`            |
 | Coverage and traceability            | FDW-CM-004..007                    | TC-CM-001..003                                     | all test roots and workflows                    |
 | CI event routing                     | FDW-CM-013                         | TC-CM-004                                          | `tests/integration/ci-routing.test.ts`          |
+| Validation order and reuse           | FDW-CM-014                         | TC-CM-005                                          | `tests/integration/validation.test.ts`          |
 | Release evidence                     | FDW-CM-008..010                    | build and traceability controls                    | `scripts/release`, `.github/workflows`, `docs`  |
 | Streaming                            | FDW-STR-001..011                   | TC-STR-001..011, TC-STR-016..017, TC-STR-021       | `tests/streaming`                               |
 | Learned baseline                     | FDW-ML-001..007                    | TC-ML-001..008                                     | `tests/ml`                                      |

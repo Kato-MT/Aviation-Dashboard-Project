@@ -24,6 +24,7 @@
     "mutation": "stryker run",
     "build": "pnpm typecheck && vite build",
     "build:offline": "pnpm typecheck && vite build --config vite.offline.config.ts",
+    "build:all": "pnpm build && vite build --config vite.offline.config.ts",
     "preview": "vite preview",
     "simulator": "tsx simulator/server.ts",
     "benchmark": "tsx tools/benchmarks/run.ts",
@@ -39,7 +40,7 @@
     "screenshots": "tsx tools/release/capture-screenshots.ts",
     "sbom:generate": "pnpm sbom --sbom-format cyclonedx --lockfile-only --out dist/sbom.cdx.json",
     "checksums": "node scripts/release/generate-checksums.mjs dist",
-    "validate": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm test:python && pnpm requirements:check && pnpm build && pnpm build:offline"
+    "validate": "pnpm requirements:check && pnpm format:check && pnpm lint && pnpm build:all && pnpm test:coverage && pnpm test:python"
   },
   "dependencies": {
     "@fontsource/inter": "5.2.8",

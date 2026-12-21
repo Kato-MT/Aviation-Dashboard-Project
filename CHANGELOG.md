@@ -6,6 +6,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ### Changed
 
+- Check traceability first and share one type check across both builds. Reuse validation outputs within each job.
 - Run CI on pushes to `bugfix/`, `codex/`, `feat/`, `feature/`, `features/`, `fix/`, and `topic/` branches in addition to `main` and `agent/`.
 
 ### Fixed

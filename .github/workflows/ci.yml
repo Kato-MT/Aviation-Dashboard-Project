@@ -60,11 +60,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Validate source and tests
+      - name: Validate source, tests and both builds
         run: pnpm validate
-
-      - name: Build production application
-        run: pnpm build
 
   core-coverage:
     name: Core branch coverage
@@ -121,11 +118,8 @@ jobs:
       - name: Check requirements traceability
         run: pnpm requirements:check
 
-      - name: Build Pages artifact
-        run: pnpm build
-
-      - name: Build self-contained offline artifact
-        run: pnpm build:offline
+      - name: Build Pages and self-contained offline artifacts
+        run: pnpm build:all
 
       - name: Upload build evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -162,9 +156,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Build normal and offline applications
-        run: |
-          pnpm build
-          pnpm build:offline
+        run: pnpm build:all
 
       - name: Run browser assurance suite
         run: pnpm test:e2e
@@ -290,10 +282,7 @@ jobs:
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         with:
           push: never
-          runCmd: |
-            pnpm validate
-            pnpm build
-            pnpm build:offline
+          runCmd: pnpm validate
 
   ci-required:
     name: CI required
