@@ -29,3 +29,38 @@ it('TC-FUS-004 leaves the prediction and uncertainty untouched after a rejected 
   ).toThrow('barometricVerticalRate must be finite');
   expect(retry.update(corrected)).toEqual(clean.update(corrected));
 });
+
+it('uses rate-only evidence to correct altitude and carry correlation into the next prediction', () => {
+  const estimator = new KinematicFusionEstimator({
+    initialAltitude: 100,
+    initialAltitudeVariance: 4,
+    initialVerticalRateVariance: 1,
+    processNoiseAltitude: 0,
+    processNoiseVerticalRate: 0,
+    defaultDeltaSeconds: 2,
+    measurementVariance: { inertialVerticalRate: 1 },
+  });
+  const correction = estimator.update({
+    sourceId: 'synthetic',
+    sampleIndex: 0,
+    timestampMs: 0,
+    measurements: { inertialVerticalRate: 6 },
+  });
+
+  // Two seconds of coasting give covariance [[8, 2], [2, 1]].
+  // An equally precise rate observation halves the rate variance.
+  expect(correction.evidence.observed).toEqual({ altitude: null, verticalRate: 6 });
+  expect(correction.innovations[0]?.kalmanGain).toEqual([1, 0.5]);
+  expect(correction.estimated).toEqual({ altitude: 106, verticalRate: 3 });
+  expect(correction.uncertainty.verticalRateStandardDeviation ** 2).toBeCloseTo(0.5, 10);
+
+  const next = estimator.update({
+    sourceId: 'synthetic',
+    sampleIndex: 1,
+    timestampMs: 1_000,
+    measurements: {},
+  });
+  expect(next.predicted).toEqual({ altitude: 109, verticalRate: 3 });
+  // Remaining altitude variance 6, twice the covariance 2, rate variance 0.5.
+  expect(next.uncertainty.altitudeStandardDeviation ** 2).toBeCloseTo(8.5, 10);
+});
