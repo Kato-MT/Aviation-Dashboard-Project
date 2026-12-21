@@ -455,9 +455,15 @@ def load_named_queries(path: Path = DEFAULT_QUERIES) -> dict[str, str]:
 def run_analytical_queries(
     connection: sqlite3.Connection, queries_path: Path = DEFAULT_QUERIES
 ) -> dict[str, list[dict[str, Any]]]:
+    return _execute_queries(connection, load_named_queries(queries_path))
+
+
+def _execute_queries(
+    connection: sqlite3.Connection, queries: Mapping[str, str]
+) -> dict[str, list[dict[str, Any]]]:
     return {
         name: [dict(row) for row in connection.execute(sql)]
-        for name, sql in load_named_queries(queries_path).items()
+        for name, sql in queries.items()
     }
 
 
@@ -512,6 +518,10 @@ def build_parser() -> argparse.ArgumentParser:
     report_parser = subparsers.add_parser("report", help="Generate analytical trend reports.")
     report_parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     report_parser.add_argument("--output", type=Path)
+    report_parser.add_argument(
+        "--query", action="append", metavar="NAME",
+        help="Include a section from list-queries. Repeat for multiple sections (default all).",
+    )
     return parser
 
 
@@ -548,8 +558,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "list-queries":
         print(json.dumps({"queries": list(load_named_queries(args.queries))}, indent=2))
         return 0
-    if args.command == "report" and args.output:
-        _check_report_output(args.output, args.database, args.queries, args.migrations)
+    if args.command == "report":
+        if args.output:
+            _check_report_output(args.output, args.database, args.queries, args.migrations)
+        queries = load_named_queries(args.queries)
+        if args.query:
+            unknown = [name for name in args.query if name not in queries]
+            if unknown:
+                raise ValueError(f"Unknown report section {unknown[0]!r}. See list-queries.")
+            queries = {name: queries[name] for name in args.query}
     with connect_database(args.database) as connection:
         applied = migrate(connection, args.migrations)
         if args.command == "migrate":
@@ -566,7 +583,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "import-model":
             payload = {"evaluationId": import_model_evaluation(connection, load_document(args.evaluation))}
         else:
-            results = run_analytical_queries(connection, args.queries)
+            results = _execute_queries(connection, queries)
             payload = json.dumps(results, indent=2) if args.format == "json" else markdown_report(results)
             if args.output:
                 _write_report(args.output, payload)

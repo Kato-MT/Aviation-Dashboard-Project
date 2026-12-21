@@ -99,3 +99,33 @@ class HistoryReportTests(unittest.TestCase):
         names = json.loads(result.stdout)["queries"]
         self.assertEqual(names, [*analytics.load_named_queries(), "custom_summary"])
         self.assertFalse(self.database.exists())
+
+    def test_report_executes_only_requested_sections_once_in_argument_order(self) -> None:
+        with self.queries.open("a", encoding="utf-8") as catalog:
+            catalog.write("\n-- name: unavailable\nSELECT * FROM absent_table;\n")
+        imported = self.cli("import-benchmarks", "benchmark/latest.json")
+        self.assertEqual(imported.returncode, 0, imported.stderr)
+        args = ("report", "--query", "benchmark_scaling", "--query", "recurring_faults",
+                "--query", "benchmark_scaling")
+        result = self.cli(*args, "--format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sections = json.loads(result.stdout)
+        self.assertEqual(list(sections), ["benchmark_scaling", "recurring_faults"])
+        self.assertTrue(sections["benchmark_scaling"])
+        self.assertEqual(sections["recurring_faults"], [])
+
+        rendered = self.cli(*args)
+        self.assertEqual(rendered.returncode, 0, rendered.stderr)
+        self.assertEqual(rendered.stdout.count("## "), 2)
+        self.assertLess(rendered.stdout.index("Benchmark Scaling"), rendered.stdout.index("Recurring Faults"))
+
+    def test_unknown_section_does_not_create_history_or_replace_output(self) -> None:
+        output = self.root / "saved.json"
+        output.write_text("previous", encoding="utf-8")
+        result = self.cli("report", "--query", "recurring_faults", "--query", "typo",
+                          "--output", str(output))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("typo", result.stderr)
+        self.assertIn("list-queries", result.stderr)
+        self.assertFalse(self.database.exists())
+        self.assertEqual(output.read_text(encoding="utf-8"), "previous")
