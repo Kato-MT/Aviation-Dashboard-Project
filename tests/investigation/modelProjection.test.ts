@@ -23,3 +23,28 @@ it('converts rate uncertainty to per-minute units without changing normalized in
     );
   }
 });
+
+it('keeps fusion available through partial dropout without inventing model inputs', () => {
+  const scenario = generateTemporalScenario({ seed: 77, scenarioId: 'nominal' });
+  const project = createInvestigationModelProjector(scenario);
+  project(scenario.samples[0]!);
+
+  const partial = scenario.samples[1]!;
+  partial.measurements.gpsAltitude = null;
+  partial.measurements.barometricVerticalRate = null;
+  partial.measurements.gpsGroundSpeed = null;
+  const { fusion, modelSample } = project(partial);
+
+  expect(fusion.observed.altitude).toBe(partial.measurements.barometricAltitude);
+  expect(fusion.observed.verticalRate).toBeCloseTo(partial.measurements.inertialVerticalRate!);
+  expect(Number.isFinite(fusion.estimated.altitude)).toBe(true);
+  expect(modelSample).toMatchObject({
+    altitude: null,
+    verticalRate: null,
+    airspeed: partial.measurements.indicatedAirspeed,
+  });
+
+  const restored = project(scenario.samples[2]!);
+  expect(restored.modelSample).toMatchObject(restored.fusion.estimated);
+  expect(restored.fusion.missingSensors).toEqual([]);
+});
