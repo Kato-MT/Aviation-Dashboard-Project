@@ -23,3 +23,25 @@ class IntegrationEvidenceTests(unittest.TestCase):
                 }
                 with self.assertRaisesRegex(ValueError, reason):
                     integration.train_temporal_integration_model(corpus)
+
+    def test_prototypes_pool_only_matching_label_lifecycle_and_phase(self) -> None:
+        examples = [
+            {"label": label, "lifecycle": "active", "endPhase": "cruise"}
+            for label in integration.LABELS
+        ]
+        rows = [[0.0, 2.0] for _ in examples]
+        for lifecycle, phase, row in (
+            ("recovery", "cruise", [8.0, 6.0]),
+            ("active", "cruise", [4.0, 6.0]),
+            ("active", "climb", [3.0, 7.0]),
+        ):
+            examples.append({"label": "sensor-lag", "lifecycle": lifecycle, "endPhase": phase})
+            rows.append(row)
+
+        prototypes, ids = integration._fit_class_prototypes(examples, rows)
+        self.assertEqual(ids["sensor-lag"], ["active:climb", "active:cruise", "recovery:cruise"])
+        self.assertEqual(prototypes["sensor-lag"], [[3, 7], [2, 4], [8, 6]])
+        self.assertEqual(prototypes["nominal"], [[0, 2]])
+        self.assertEqual(
+            integration._fit_class_prototypes(examples[::-1], rows[::-1]), (prototypes, ids)
+        )
