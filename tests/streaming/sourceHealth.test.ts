@@ -69,3 +69,34 @@ it('TC-STR-009 keeps a missing heartbeat visible even while telemetry arrives', 
   });
   expect(monitor.snapshot(4100)[0]?.status).toBe('disconnected');
 });
+
+it('preserves an explicit stream ending and its last health evidence through silence', () => {
+  const monitor = new StreamHealthMonitor();
+  monitor.observe(
+    { ...heartbeat('alpha', 4), status: 'degraded', queueDepth: 7, droppedMessages: 2 },
+    0,
+  );
+  monitor.observe(
+    {
+      protocolVersion: STREAM_PROTOCOL_VERSION,
+      type: 'end',
+      sourceId: 'alpha',
+      sequence: 5,
+      timestamp: new Date(500).toISOString(),
+      reason: 'source_error',
+      finalSequence: 5,
+    },
+    500,
+  );
+  monitor.observe(heartbeat('bravo', 0), 500);
+
+  const states = monitor.snapshot(60000);
+  expect(states.find((source) => source.sourceId === 'alpha')).toMatchObject({
+    status: 'ended',
+    receivedMessages: 2,
+    lastSequence: 5,
+    remoteQueueDepth: 7,
+    remoteDroppedMessages: 2,
+  });
+  expect(states.find((source) => source.sourceId === 'bravo')?.status).toBe('disconnected');
+});
