@@ -134,3 +134,26 @@ it('retains each false alarm while consuming only one negative opportunity per r
   });
   await verifyCampaignResultIntegrity(result);
 });
+
+it('isolates invalid calibration without leaking detections into the next case', async () => {
+  const result = await runCampaign(spec(), {
+    buildScenario: ({ seed }) => ({ input: seed }),
+    evaluateScenario: ({ input }) => ({
+      detections: [{ ruleId: 'drift', detectedAtMs: 120 }],
+      calibration: [{ confidence: input === 11 ? Number.NaN : 1, correct: true, abstained: false }],
+    }),
+  });
+
+  expect(result.status).toBe('completed-with-errors');
+  expect(result.cases[0]).toMatchObject({
+    status: 'failed',
+    error: { message: expect.stringContaining('Calibration observation 0') },
+    detections: [],
+    matchedDetections: [],
+    calibration: [],
+  });
+  expect(result.cases[1]!.status).toBe('completed');
+  expect(result.metrics.confusion).toMatchObject({ truePositives: 1, falseNegatives: 0 });
+  expect(result.metrics.calibration.observations).toBe(1);
+  await verifyCampaignResultIntegrity(result);
+});
