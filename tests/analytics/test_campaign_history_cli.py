@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from test_temporal_campaign import _campaign_result, _seal_campaign_result
 from tools.analytics.temporal_campaign import (
@@ -123,3 +124,25 @@ class CampaignHistoryCliTests(unittest.TestCase):
         report = json.loads(selected.stdout)
         self.assertEqual(report["run"]["campaign_id"], "alpha")
         self.assertEqual(report["detections"], {"matched": 1, "missing": 1, "unexpected": 1})
+
+    def test_oversized_replacement_rolls_back_to_the_previous_snapshot(self) -> None:
+        result = _campaign_result()
+        run_id = ingest_campaign_result(self.connection, result)
+        before = self.cli("report", "--run-id", run_id)
+        self.assertEqual(before.returncode, 0, before.stderr)
+        # Permit the existing database but no extra pages for this replacement.
+        page_count = self.connection.execute("PRAGMA page_count").fetchone()[0]
+        page_size = self.connection.execute("PRAGMA page_size").fetchone()[0]
+        result["note"] = "x" * (page_size * 8)
+        with patch("tools.analytics.temporal_campaign.MAX_CAMPAIGN_DATABASE_BYTES",
+                   page_count * page_size):
+            with self.assertRaisesRegex(ValueError, "ingestion was rolled back"):
+                ingest_campaign_result(self.connection, result)
+
+        stored = self.connection.execute(
+            "SELECT result_json FROM campaign_runs WHERE campaign_run_id = ?", (run_id,)
+        ).fetchone()
+        self.assertEqual(json.loads(stored[0]), _campaign_result())
+        after = self.cli("report", "--run-id", run_id)
+        self.assertEqual(after.returncode, 0, after.stderr)
+        self.assertEqual(json.loads(after.stdout), json.loads(before.stdout))
