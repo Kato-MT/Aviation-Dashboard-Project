@@ -42,3 +42,15 @@ it('TC-STR-001 keeps per-source sample time independent of heartbeat sequence nu
     ]);
   }
 });
+
+it('TC-STR-003 confines the schema fault to the hello frames of both sources', () => {
+  const clean = collectFrames([]);
+  const faulted = collectFrames(['--faults', 'schema-mismatch']);
+  const handshakes = faulted.filter((frame) => frame.type === 'hello');
+  expect(handshakes.map((frame) => frame.sourceId)).toEqual(['demo-alpha', 'demo-bravo']);
+  expect(faulted).toEqual(
+    clean.map((frame) =>
+      frame.type === 'hello' ? { ...frame, schemaVersion: 'unsupported.synthetic.v999' } : frame,
+    ),
+  );
+});
