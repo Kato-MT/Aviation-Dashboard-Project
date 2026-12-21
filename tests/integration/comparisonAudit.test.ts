@@ -108,3 +108,36 @@ it('keeps duplicate-time violations distinct when only the second reading is rep
   expect(verification.resolved[0]?.baseline?.timestamp).toBe(retained[0]?.candidate?.timestamp);
   expect(verification.resolved[0]?.fingerprint).not.toBe(retained[0]?.fingerprint);
 });
+
+it('TC-VER-007 exports a clean candidate without losing the baseline repair record', async () => {
+  const baseline = await csv('00:00,1000,600,90');
+  const candidate = await csv('00:00,1000,210,90');
+  const analysis = analyzeTelemetryRun(candidate, includedBaselineProfile);
+  const createdAt = '2026-07-17T15:00:00.000Z';
+  const generatedAt = '2026-07-18T03:00:00.000Z';
+  const comparison = createVerificationRun(
+    baseline,
+    analyzeTelemetryRun(baseline, includedBaselineProfile),
+    candidate,
+    analysis,
+    { verificationId: 'synthetic-repair', createdAt },
+  );
+  const snapshot = JSON.parse(
+    serializeDiagnosticReport(candidate, analysis, comparison, { generatedAt }),
+  );
+  expect(snapshot).toMatchObject({
+    generatedAt,
+    analysis: { findings: [] },
+    verification: {
+      verificationId: 'synthetic-repair',
+      createdAt,
+      status: 'pass',
+      baseline: { datasetSha256: baseline.provenance.datasetSha256, findingCount: 1 },
+      candidate: { datasetSha256: candidate.provenance.datasetSha256, findingCount: 0 },
+      resolved: [{ baseline: { ruleId: 'baseline.overspeed', observedValue: 600 } }],
+      persisting: [],
+      newlyIntroduced: [],
+    },
+  });
+  expect(snapshot.verification.resolved[0]).not.toHaveProperty('candidate');
+});
