@@ -156,3 +156,34 @@ it('TC-RULE-007 keeps signed vertical-rate limits inclusive and reports excursio
     },
   ]);
 });
+
+it('TC-RULE-023 preserves independent rule evidence while airspeed is missing and recovers', async () => {
+  const gap = fixed(1, 8100);
+  delete gap.measurements.airspeed;
+  const first = fixed(2, 0);
+  first.measurements.airspeed = 300;
+  const second = fixed(3, 0);
+  second.measurements.airspeed = 260;
+  const result = await analyze(genericFixedWingProfile, [fixed(0, 0), gap, first, second]);
+  expect(result.findings).toMatchObject([
+    {
+      ruleId: 'data.value.missing',
+      sampleIndex: 1,
+      channel: 'airspeed',
+      origin: 'adapter',
+      evidence: { validationDisposition: 'recoverable' },
+    },
+    {
+      ruleId: 'fixed.range.vertical-rate',
+      sampleIndex: 1,
+      channel: 'verticalRate',
+      origin: 'rule-engine',
+    },
+    {
+      ruleId: 'fixed.rate.airspeed',
+      sampleIndex: 3,
+      observedValue: -40,
+      evidence: { sampleIndices: [2, 3] },
+    },
+  ]);
+});
