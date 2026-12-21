@@ -44,3 +44,28 @@ it('TC-STR-004 isolates sequence gaps and heartbeat ages across interleaved sour
     ]),
   );
 });
+
+it('TC-STR-009 keeps a missing heartbeat visible even while telemetry arrives', () => {
+  const monitor = new StreamHealthMonitor({ staleAfterMs: 1000, disconnectedAfterMs: 3000 });
+  monitor.observe(heartbeat('alpha', 0), 0);
+  monitor.observe(
+    {
+      protocolVersion: STREAM_PROTOCOL_VERSION,
+      type: 'telemetry',
+      sourceId: 'alpha',
+      sequence: 1,
+      timestamp: new Date(950).toISOString(),
+      measurements: { airspeed: 120 },
+      qualityFlags: [],
+    },
+    950,
+  );
+
+  expect(monitor.snapshot(999)[0]?.status).toBe('healthy');
+  expect(monitor.snapshot(1000)[0]).toMatchObject({ status: 'stale', heartbeatAgeMs: 1000 });
+  expect(monitor.observe(heartbeat('alpha', 2), 1100)).toMatchObject({
+    status: 'healthy',
+    heartbeatAgeMs: 0,
+  });
+  expect(monitor.snapshot(4100)[0]?.status).toBe('disconnected');
+});
