@@ -51,3 +51,16 @@ it('TC-VER-006 keeps a persisting sample identifiable when a rejected row shifts
     ],
   });
 });
+
+it('classifies multiple blank fields on one row independently by channel', async () => {
+  const valid = '00:10,1000,200,90';
+  const { verification } = await compare(['00:00,,200,', valid], ['00:00,1000,,', valid]);
+  expect(verification.summary).toEqual({ resolved: 1, persisting: 1, newlyIntroduced: 1 });
+  const blank = { ruleId: 'data.value.blank', rowNumber: 2 };
+  expect(verification.resolved[0]?.baseline).toMatchObject({ ...blank, channel: 'altitude' });
+  expect(verification.persisting[0]).toMatchObject({
+    baseline: { ...blank, channel: 'fuel' },
+    candidate: { ...blank, channel: 'fuel' },
+  });
+  expect(verification.newlyIntroduced[0]?.candidate).toMatchObject({ ...blank, channel: 'speed' });
+});
