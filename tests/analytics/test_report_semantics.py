@@ -106,3 +106,25 @@ class HistoryReportTests(unittest.TestCase):
             (r["profile_version"], r["runs"], r["passing_runs"], r["average_quarantined_records"])
             for r in rows
         ], [("1.0", 2, 1, 1.5), ("2.0", 1, 0, 7.0)])
+
+    def test_benchmark_scaling_groups_sizes_but_slowest_runs_keep_individual_timings(self) -> None:
+        from tools.analytics.analytics import import_benchmarks
+
+        cases = [("engine", 100, 2), ("engine", 100, 4), ("engine", 500, 20), ("parser", 100, 1)]
+        import_benchmarks(self.db, {"results": [
+            {"name": name, "sampleCount": size, "durationMs": duration,
+             "throughputPerSecond": 1000 * size / duration}
+            for name, size, duration in cases
+        ]})
+
+        report = run_analytical_queries(self.db)
+        self.assertEqual([
+            (row["benchmark_name"], row["sample_count"], row["measurements"],
+             row["average_duration_ms"], row["average_throughput_per_second"])
+            for row in report["benchmark_scaling"]
+        ], [
+            ("engine", 100, 2, 3, 37500),
+            ("engine", 500, 1, 20, 25000),
+            ("parser", 100, 1, 1, 100000),
+        ])
+        self.assertEqual([r["duration_ms"] for r in report["slowest_benchmarks"]], [20, 4, 2, 1])
