@@ -90,3 +90,12 @@ class HistoryReportTests(unittest.TestCase):
                 self.queries.write_text(catalog + "\n" + extra, encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, reason):
                     analytics.load_named_queries(self.queries)
+
+    def test_list_queries_reads_the_configured_catalog_without_creating_history(self) -> None:
+        with self.queries.open("a", encoding="utf-8") as catalog:
+            catalog.write("\n-- name: custom_summary\nSELECT 1 AS total;\n")
+        result = self.cli("list-queries")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        names = json.loads(result.stdout)["queries"]
+        self.assertEqual(names, [*analytics.load_named_queries(), "custom_summary"])
+        self.assertFalse(self.database.exists())

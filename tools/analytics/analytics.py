@@ -508,7 +508,8 @@ def build_parser() -> argparse.ArgumentParser:
     benchmark_parser.add_argument("benchmark", type=Path)
     model_parser = subparsers.add_parser("import-model", help="Import learned-model evaluation JSON.")
     model_parser.add_argument("evaluation", type=Path)
-    report_parser = subparsers.add_parser("report", help="Generate all analytical trend reports.")
+    subparsers.add_parser("list-queries", help="List report sections without opening the database.")
+    report_parser = subparsers.add_parser("report", help="Generate analytical trend reports.")
     report_parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     report_parser.add_argument("--output", type=Path)
     return parser
@@ -544,6 +545,9 @@ def _check_report_output(output: Path, database: Path, queries: Path, migrations
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "list-queries":
+        print(json.dumps({"queries": list(load_named_queries(args.queries))}, indent=2))
+        return 0
     if args.command == "report" and args.output:
         _check_report_output(args.output, args.database, args.queries, args.migrations)
     with connect_database(args.database) as connection:
