@@ -157,3 +157,36 @@ it('isolates invalid calibration without leaking detections into the next case',
   expect(result.metrics.calibration.observations).toBe(1);
   await verifyCampaignResultIntegrity(result);
 });
+
+it('preserves prior outcomes when cancellation interrupts the next scenario build', async () => {
+  const controller = new AbortController();
+  const evaluated: number[] = [];
+  const result = await runCampaign(
+    spec([11, 12, 13, 14]),
+    {
+      buildScenario: ({ seed }) => {
+        if (seed === 12) throw new Error('Synthetic scenario unavailable');
+        if (seed === 13) controller.abort();
+        return { input: seed };
+      },
+      evaluateScenario: ({ input }) => {
+        evaluated.push(input);
+        return { detections: [], calibration: [] };
+      },
+    },
+    { signal: controller.signal },
+  );
+
+  expect(evaluated).toEqual([11]);
+  expect(result.status).toBe('cancelled');
+  expect(result.cases.map(({ status }) => status)).toEqual(['completed', 'failed']);
+  expect(result.summary).toEqual({
+    plannedCases: 4,
+    attemptedCases: 2,
+    completedCases: 1,
+    failedCases: 1,
+    remainingCases: 2,
+  });
+  expect(result.replayManifest.cases.slice(2).map(({ seed }) => seed)).toEqual([13, 14]);
+  await verifyCampaignResultIntegrity(result);
+});
