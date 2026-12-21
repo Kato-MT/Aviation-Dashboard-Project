@@ -110,3 +110,27 @@ it('counts untimed matches without assigning zero delay to missing timestamps', 
   });
   await verifyCampaignResultIntegrity(result);
 });
+
+it('retains each false alarm while consuming only one negative opportunity per rule', async () => {
+  const result = await runCampaign(spec([11]), {
+    buildScenario: () => ({ input: null }),
+    evaluateScenario: () => ({
+      detections: [
+        { ruleId: 'noise', detectedAtMs: 10 },
+        { ruleId: 'noise', detectedAtMs: 20 },
+        { ruleId: 'unlisted', detectedAtMs: 30 },
+      ],
+      calibration: [],
+    }),
+  });
+
+  const outcome = result.cases[0]!;
+  expect(outcome.unexpectedDetections).toEqual(outcome.detections);
+  expect(outcome.confusion).toEqual({
+    truePositives: 0,
+    falsePositives: 3,
+    trueNegatives: 1,
+    falseNegatives: 1,
+  });
+  await verifyCampaignResultIntegrity(result);
+});
