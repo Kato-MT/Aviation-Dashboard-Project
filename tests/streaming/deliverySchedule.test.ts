@@ -34,3 +34,20 @@ it('composes latency with seeded jitter only inside the simulator fault window',
   expect(delays('42')).toEqual(schedule);
   expect(delays('43')).not.toEqual(schedule);
 });
+
+it('TC-STR-008 reorders independent source pairs and flushes an unmatched sample exactly once', () => {
+  const injector = new CommunicationFaultInjector({
+    seed: 37,
+    scenarios: [{ id: 'reorder', enabled: true, startAtMessage: 0 }],
+  });
+  const first = sample('alpha', 0);
+  const pending = sample('bravo', 0);
+  const second = sample('alpha', 1);
+  expect(injector.transform(first).deliveries).toEqual([]);
+  expect(injector.transform(pending).deliveries).toEqual([]);
+  const pair = injector.transform(second).deliveries;
+  expect(pair.map((entry) => entry.message)).toEqual([second, first]);
+  expect(pair[0]!.delayMs).toBeLessThan(pair[1]!.delayMs);
+  expect(injector.flush().map((entry) => entry.message)).toEqual([pending]);
+  expect(injector.flush()).toEqual([]);
+});
