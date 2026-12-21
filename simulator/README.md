@@ -19,3 +19,6 @@ pnpm simulator -- --seed 2021 --sources 3 --faults latency,jitter,dropped-packet
 
 The `ws` runtime package and its TypeScript declarations are expected to be
 provided by the root project. Run `pnpm simulator -- --help` for all options.
+
+Follow the [WebSocket verification guide](verification.md) to capture a complete
+run and compare telemetry across seeds.
