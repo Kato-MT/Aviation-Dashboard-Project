@@ -65,3 +65,21 @@ it('TC-RULE-010 uses actual subsecond intervals and preserves the sign of rotor 
     },
   ]);
 });
+
+it('TC-RULE-021 escalates a cadence gap only beyond the rotary stale boundary', async () => {
+  const result = await analyze(genericRotaryWingProfile, [
+    rotary(0, 400),
+    rotary(1, 401, 625),
+    rotary(2, 402, 1251),
+    rotary(3, 403, 3751),
+    rotary(4, 404, 6252),
+    rotary(5, 405, 6752),
+  ]);
+  expect(result.findings).toMatchObject([
+    { ruleId: 'time.timestamp.gap', sampleIndex: 2, observedValue: 626 },
+    { ruleId: 'time.timestamp.gap', sampleIndex: 3, observedValue: 2500 },
+    { ruleId: 'feed.source.stale', sampleIndex: 4, observedValue: 2501 },
+    { ruleId: 'time.timestamp.gap', sampleIndex: 4, observedValue: 2501 },
+  ]);
+  expect(result.findingCounts).toEqual({ info: 0, warning: 3, error: 1, critical: 0 });
+});
