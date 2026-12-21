@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { versionedJsonAdapter } from '../../src/adapters';
 import { analyzeTelemetryRun, TELEMETRY_SCHEMA_VERSION } from '../../src/core';
+import { buildDiagnosticReport } from '../../src/export';
 import { includedBaselineProfile } from '../../src/profiles';
 
 const units = { altitude: 'ft', speed: 'kts', fuel: '%' };
@@ -88,4 +90,28 @@ it('checks the declared sample count before filtering malformed entries', async 
     analyzedRecords: 0,
     findings: [{ ruleId: 'schema.input.sample-limit', observedValue: 3 }],
   });
+});
+
+it('reports the byte count and digest of each JSON upload despite equivalent samples', async () => {
+  const document = {
+    schemaVersion: TELEMETRY_SCHEMA_VERSION,
+    title: 'Synthetic flight \u2708',
+    sources: [source],
+    samples: [sample(0)],
+  };
+  const compact = JSON.stringify(document);
+  const formatted = JSON.stringify(document, null, 2) + '\r\n';
+  const runs = await Promise.all(
+    [compact, formatted].map(async (text) => {
+      const run = await versionedJsonAdapter.parse(text);
+      const report = buildDiagnosticReport(run, analyzeTelemetryRun(run, includedBaselineProfile));
+      expect(report.run.provenance).toMatchObject({
+        inputBytes: Buffer.byteLength(text, 'utf8'),
+        datasetSha256: createHash('sha256').update(text, 'utf8').digest('hex'),
+        acceptedRecords: 1,
+      });
+      return run.samples;
+    }),
+  );
+  expect(runs[0]).toEqual(runs[1]);
 });
