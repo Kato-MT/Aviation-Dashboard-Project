@@ -85,3 +85,19 @@ class CampaignHistoryCliTests(unittest.TestCase):
         rows = self.list_runs("--campaign-id", name, "--limit", "1")
         self.assertEqual([row["campaign_run_id"] for row in rows], [older])
         self.assertEqual(self.list_runs("--campaign-id", "pilot"), [])
+
+    def test_find_cancelled_work_even_after_a_successful_rerun(self) -> None:
+        partial = _campaign_result()
+        partial["status"] = "cancelled"
+        partial["spec"]["seeds"].append(18)
+        replay = partial["replayManifest"]["cases"]
+        replay.append({**replay[0], "caseIndex": 1, "caseId": "case-002", "seed": 18})
+        partial["summary"].update(plannedCases=2, remainingCases=1)
+        partial["metrics"]["scenarioCoverage"][0]["plannedCases"] = 2
+        run_id = ingest_campaign_result(self.connection, _seal_campaign_result(partial))
+        self.store_run(partial["campaignId"], "2026-07-17T01:00:00.000Z")
+        rows = self.list_runs("--status", "cancelled", "--campaign-id", partial["campaignId"])
+        self.assertEqual([row["campaign_run_id"] for row in rows], [run_id])
+        self.assertEqual(rows[0]["remaining_cases"], 1)
+        self.assertEqual(self.list_runs("--status", "completed-with-errors"), [])
+        self.assertEqual(self.cli("list-runs", "--status", "typo").returncode, 2)

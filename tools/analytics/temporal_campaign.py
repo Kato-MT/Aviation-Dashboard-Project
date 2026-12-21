@@ -13,6 +13,7 @@ from typing import Any, Mapping, Sequence
 
 
 CAMPAIGN_SCHEMA_VERSION = "campaign.v1"
+CAMPAIGN_STATUSES = ("completed", "completed-with-errors", "cancelled")
 CAMPAIGN_MIGRATION_VERSION = 3
 MAX_CAMPAIGN_CASES = 372
 MAX_CAMPAIGN_RESULT_BYTES = 10 * 1024 * 1024
@@ -346,7 +347,7 @@ def validate_campaign_result(result: Mapping[str, Any]) -> None:
     campaign_id = _require_string(result.get("campaignId"), "campaignId")
     created_at = _require_string(result.get("createdAt"), "createdAt")
     status = _require_string(result.get("status"), "status")
-    if status not in {"completed", "completed-with-errors", "cancelled"}:
+    if status not in CAMPAIGN_STATUSES:
         raise ValueError("status is unsupported")
     spec = _require_mapping(result.get("spec"), "spec")
     if spec.get("schemaVersion") != CAMPAIGN_SCHEMA_VERSION:
@@ -911,7 +912,7 @@ def _run_limit(value: str) -> int:
 
 
 def _list_runs(
-    connection: sqlite3.Connection, limit: int, campaign_id: str | None
+    connection: sqlite3.Connection, limit: int, campaign_id: str | None, status: str | None
 ) -> list[dict[str, Any]]:
     rows = connection.execute(
         """
@@ -919,10 +920,11 @@ def _list_runs(
                planned_cases, completed_cases, failed_cases, remaining_cases
         FROM campaign_runs
         WHERE (:campaign IS NULL OR campaign_id = :campaign)
+          AND (:status IS NULL OR status = :status)
         ORDER BY created_at DESC, campaign_run_id DESC
         LIMIT :limit
         """,
-        {"campaign": campaign_id, "limit": limit},
+        {"campaign": campaign_id, "status": status, "limit": limit},
     )
     return [dict(row) for row in rows]
 
@@ -1041,6 +1043,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     subparsers.add_parser("integrity")
     runs_parser = subparsers.add_parser("list-runs", help="Find recent run IDs for report --run-id")
     runs_parser.add_argument("--campaign-id", help="Match an exact campaign ID")
+    runs_parser.add_argument("--status", choices=CAMPAIGN_STATUSES, help="Filter by run outcome")
     runs_parser.add_argument("--limit", type=_run_limit, default=20, help="1 to 100 runs (default 20)")
     report_parser = subparsers.add_parser("report")
     report_parser.add_argument("--run-id")
@@ -1055,7 +1058,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "ingest":
             output = {"runId": ingest_campaign_result(connection, _load_json(args.result))}
         elif args.command == "list-runs":
-            output = {"runs": _list_runs(connection, args.limit, args.campaign_id)}
+            output = {"runs": _list_runs(connection, args.limit, args.campaign_id, args.status)}
         elif args.command == "integrity":
             output = campaign_integrity_check(connection)
         else:
