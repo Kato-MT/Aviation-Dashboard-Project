@@ -19,3 +19,25 @@ class CovarianceEvidenceTests(unittest.TestCase):
         # have variances 2.5 and 0.5 respectively.
         self.assertAlmostEqual(baseline.mahalanobis_score([1, 1], inverse), 2 / 2.5)
         self.assertAlmostEqual(baseline.mahalanobis_score([1, -1], inverse), 2 / 0.5)
+
+    def test_changing_fault_observations_affects_evaluation_but_not_fitting(self) -> None:
+        from unittest.mock import patch
+
+        original = baseline.train_model(100, 3)
+        center = tuple(original["center"])
+        shifted = (center[0] + 1000, *center[1:])
+        observations = [
+            baseline.LabeledPoint(center, False),
+            baseline.LabeledPoint(center, True, "airspeed-shift"),
+            baseline.LabeledPoint(shifted, True, "airspeed-shift"),
+        ]
+        with patch.object(baseline, "inject_labeled_faults", return_value=observations):
+            changed = baseline.train_model(100, 3)
+
+        for field in ("center", "scale", "inverseCovariance", "scoreThreshold"):
+            self.assertEqual(changed[field], original[field])
+        fault = changed["evaluation"]["byFault"]["airspeed-shift"]
+        self.assertEqual(fault["samples"], 2 * len(baseline.EVALUATION_SEEDS))
+        self.assertEqual(fault["detected"], len(baseline.EVALUATION_SEEDS))
+        self.assertEqual(fault["recall"], 0.5)
+        self.assertFalse(changed["enabledByDefault"])
