@@ -1,0 +1,59 @@
+import { expect, it } from 'vitest';
+
+import {
+  CAMPAIGN_SCHEMA_VERSION,
+  runCampaign,
+  verifyCampaignResultIntegrity,
+  type CampaignSpec,
+} from '../../src/campaign';
+
+function spec(seeds = [11, 12]): CampaignSpec {
+  return {
+    schemaVersion: CAMPAIGN_SCHEMA_VERSION,
+    campaignId: 'synthetic-replay',
+    createdAt: '2026-07-17T12:00:00.000Z',
+    profiles: [{ profileId: 'synthetic', profileVersion: '1' }],
+    scenarios: [
+      {
+        scenarioId: 'drift',
+        label: 'Synthetic drift',
+        phase: 'detection',
+        expectedDetections: [{ ruleId: 'drift', episodeStartMs: 100 }],
+        negativeRuleIds: ['noise', 'dropout'],
+        syntheticDurationMs: 1_000,
+      },
+    ],
+    seeds,
+    bootstrap: { iterations: 16, confidenceLevel: 0.95, seed: 99 },
+    metadata: { synthetic: true, dataClassification: 'SYNTHETIC_UNCLASSIFIED' },
+  };
+}
+
+it('keeps run identity stable across key order but binds it to the bootstrap settings', async () => {
+  const original = spec();
+  const evaluator = {
+    buildScenario: () => ({ input: null }),
+    evaluateScenario: () => ({ detections: [], calibration: [] }),
+  };
+  const first = await runCampaign(original, evaluator);
+  const reordered = await runCampaign(
+    {
+      ...original,
+      bootstrap: { seed: 99, iterations: 16, confidenceLevel: 0.95 },
+    },
+    evaluator,
+  );
+  expect(reordered.runId).toBe(first.runId);
+  expect(reordered.replayManifest).toEqual(first.replayManifest);
+
+  const changed = await runCampaign(
+    {
+      ...original,
+      bootstrap: { ...original.bootstrap, seed: 100 },
+    },
+    evaluator,
+  );
+  expect(changed.replayManifest.cases).toEqual(first.replayManifest.cases);
+  expect(changed.runId).not.toBe(first.runId);
+  await verifyCampaignResultIntegrity(changed);
+});
