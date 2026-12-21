@@ -83,3 +83,23 @@ it('TC-RULE-021 escalates a cadence gap only beyond the rotary stale boundary', 
   ]);
   expect(result.findingCounts).toEqual({ info: 0, warning: 3, error: 1, critical: 0 });
 });
+
+it('TC-RULE-018 reports each frozen rotor segment once despite sub-tolerance jitter', async () => {
+  const readings = Array.from({ length: 25 }, (_, index) => {
+    const center = index < 13 ? 400 : 400.02;
+    return rotary(index, center + (index % 2) * 0.005);
+  });
+  const result = await analyze(genericRotaryWingProfile, readings);
+  expect(result.findings).toMatchObject([
+    {
+      ruleId: 'rotary.frozen.rotor-speed',
+      sampleIndex: 10,
+      evidence: { elapsedMs: 5000, sampleIndices: [0, 10] },
+    },
+    {
+      ruleId: 'rotary.frozen.rotor-speed',
+      sampleIndex: 23,
+      evidence: { elapsedMs: 5000, sampleIndices: [13, 23] },
+    },
+  ]);
+});
