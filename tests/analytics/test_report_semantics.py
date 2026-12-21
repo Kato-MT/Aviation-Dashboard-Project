@@ -89,3 +89,20 @@ class HistoryReportTests(unittest.TestCase):
             {"scenario_id": "drift", "injections": 1, "detected": 0, "detection_rate": 0.0},
             {"scenario_id": "lag", "injections": 3, "detected": 2, "detection_rate": 0.666667},
         ])
+
+    def test_profile_comparisons_do_not_pool_different_versions(self) -> None:
+        for index, (version, status, count) in enumerate((
+            ("1.0", "nominal", 0), ("1.0", "failure", 3), ("2.0", "blocked", 7),
+        )):
+            ingest_verification_report(self.db, {
+                "runId": f"profile-{index}",
+                "profile": {"id": "synthetic", "version": version},
+                "status": status,
+                "recordCounts": {"quarantined": count},
+            })
+
+        rows = run_analytical_queries(self.db)["profile_comparison"]
+        self.assertEqual([
+            (r["profile_version"], r["runs"], r["passing_runs"], r["average_quarantined_records"])
+            for r in rows
+        ], [("1.0", 2, 1, 1.5), ("2.0", 1, 0, 7.0)])
