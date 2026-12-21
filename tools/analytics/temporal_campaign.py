@@ -1032,7 +1032,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             output = campaign_report(connection, args.run_id)
         print(json.dumps(output, indent=2, sort_keys=True, allow_nan=False))
-        return 0
+        return 1 if args.command == "integrity" and not output["ok"] else 0
     finally:
         connection.close()
 
