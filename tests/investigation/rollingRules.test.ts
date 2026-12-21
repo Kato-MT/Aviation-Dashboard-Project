@@ -40,3 +40,30 @@ it('uses independent GPS movement to distinguish a stuck barometer from level fl
   expect(stuck.map(({ sampleIndex }) => sampleIndex)).toEqual([6, 7, 8, 9, 10]);
   expect(stuck[0]!.evidence).toMatchObject({ barometricRange: 0, gpsRange: 8 });
 });
+
+it.each([
+  { loss: 0.5, flow: 1.2, detected: true },
+  { loss: 0.5, flow: 0.5, detected: false },
+  { loss: 0.1, flow: 1.2, detected: false },
+])(
+  'checks fuel quantity and flow together at loss $loss and flow $flow',
+  ({ loss, flow, detected }) => {
+    const scenario = generateTemporalScenario({ seed: 19, scenarioId: 'nominal', sampleCount: 60 });
+    for (const [index, sample] of scenario.samples.entries()) {
+      sample.measurements.fuelQuantity = 90 - index * loss;
+      sample.measurements.fuelFlow = flow;
+    }
+    const { indications } = analyzeTemporalScenario(scenario, { modelEnabled: false });
+    const fuel = indications.filter(
+      ({ ruleId }) => ruleId === 'investigation.fuel.quantity-flow-relationship',
+    );
+
+    expect(fuel).toHaveLength(detected ? scenario.samples.length - 4 : 0);
+    if (detected) {
+      expect(fuel[0]).toMatchObject({
+        sampleIndex: 4,
+        evidence: { quantityDropPerSample: loss, averageFlow: flow },
+      });
+    }
+  },
+);
