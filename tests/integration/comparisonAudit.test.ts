@@ -64,3 +64,27 @@ it('classifies multiple blank fields on one row independently by channel', async
   });
   expect(verification.newlyIntroduced[0]?.candidate).toMatchObject({ ...blank, channel: 'speed' });
 });
+
+it('TC-VER-009 keeps event identity and comparison order stable across translated labels', async () => {
+  const run = await csv('00:00,62000,610,102');
+  const original = analyzeTelemetryRun(run, includedBaselineProfile);
+  const translated = analyzeTelemetryRun(run, {
+    ...includedBaselineProfile,
+    rules: includedBaselineProfile.rules.map((rule) => ({ ...rule, label: 'Alerta' })),
+  });
+  const comparison = createVerificationRun(run, original, run, {
+    ...translated,
+    findings: [...translated.findings].reverse(),
+  });
+  expect(comparison.summary).toEqual({ resolved: 0, persisting: 3, newlyIntroduced: 0 });
+  expect(comparison.persisting.map(({ candidate }) => candidate?.ruleId)).toEqual([
+    'baseline.overspeed',
+    'core.range.altitude',
+    'core.range.fuel',
+  ]);
+  for (const { baseline, candidate } of comparison.persisting) {
+    expect(candidate?.ruleLabel).toBe('Alerta');
+    expect(baseline?.ruleLabel).not.toBe(candidate?.ruleLabel);
+    expect(candidate?.fingerprint).toBe(baseline?.fingerprint);
+  }
+});
