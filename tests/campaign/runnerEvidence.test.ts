@@ -83,3 +83,30 @@ it('keeps the original plan when a progress consumer edits the next run', async 
   expect(result.cases[1]!.matchedDetections[0]!.timeToDetectionMs).toBe(25);
   await verifyCampaignResultIntegrity(result);
 });
+
+it('counts untimed matches without assigning zero delay to missing timestamps', async () => {
+  const result = await runCampaign(spec([11, 12, 13]), {
+    buildScenario: ({ seed }) => ({ input: seed }),
+    evaluateScenario: ({ input }) => ({
+      detections: [
+        input === 11
+          ? { ruleId: 'drift' }
+          : {
+              ruleId: 'drift',
+              detectedAtMs: input === 12 ? 100 : 150,
+            },
+      ],
+      calibration: [],
+    }),
+  });
+
+  expect(result.metrics.confusion.truePositives).toBe(3);
+  expect(result.cases[0]!.matchedDetections[0]).not.toHaveProperty('timeToDetectionMs');
+  expect(result.metrics.timeToDetection).toMatchObject({
+    count: 2,
+    minimum: 0,
+    maximum: 50,
+    mean: 25,
+  });
+  await verifyCampaignResultIntegrity(result);
+});
