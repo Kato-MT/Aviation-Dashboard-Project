@@ -113,3 +113,26 @@ it('charges local overflow to the rejected source and preserves upstream drop co
   });
   client.stop();
 });
+
+it('discards queued and late frames when an operator stops during reconnect', async () => {
+  const first = new Socket();
+  const second = new Socket();
+  const factory = vi.fn().mockReturnValueOnce(first).mockReturnValue(second);
+  const { client, onMessage } = receiver({ webSocketFactory: factory });
+  client.start();
+  first.receive(JSON.stringify(heartbeat('old', 0)));
+  first.emit('close');
+  client.stop();
+  expect(first.close).toHaveBeenCalledWith(1000, 'operator stop');
+  expect(client.getQueueSnapshot().depth).toBe(0);
+  expect(vi.getTimerCount()).toBe(0);
+
+  client.start();
+  first.receive(JSON.stringify(heartbeat('old', 1)));
+  const fresh = heartbeat('fresh', 0);
+  second.receive(JSON.stringify(fresh));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(factory).toHaveBeenCalledTimes(2);
+  expect(onMessage.mock.calls).toEqual([[fresh]]);
+  client.stop();
+});
