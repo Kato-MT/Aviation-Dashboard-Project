@@ -101,3 +101,25 @@ class CampaignHistoryCliTests(unittest.TestCase):
         self.assertEqual(rows[0]["remaining_cases"], 1)
         self.assertEqual(self.list_runs("--status", "completed-with-errors"), [])
         self.assertEqual(self.cli("list-runs", "--status", "typo").returncode, 2)
+
+    def test_tied_run_dates_have_stable_report_selection_after_reimport(self) -> None:
+        source = self.database.with_suffix(".json")
+        ids = {}
+        for name in ("alpha", "bravo", "alpha"):
+            result = _campaign_result()
+            result["campaignId"] = name
+            source.write_text(json.dumps(_seal_campaign_result(result)), encoding="utf-8")
+            imported = self.cli("ingest", str(source))
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            ids[name] = json.loads(imported.stdout)["runId"]
+
+        rows = self.list_runs()
+        self.assertEqual([r["campaign_run_id"] for r in rows], [ids["bravo"], ids["alpha"]])
+        latest = self.cli("report")
+        self.assertEqual(latest.returncode, 0, latest.stderr)
+        self.assertEqual(json.loads(latest.stdout)["run"]["campaign_run_id"], ids["bravo"])
+        selected = self.cli("report", "--run-id", rows[1]["campaign_run_id"])
+        self.assertEqual(selected.returncode, 0, selected.stderr)
+        report = json.loads(selected.stdout)
+        self.assertEqual(report["run"]["campaign_id"], "alpha")
+        self.assertEqual(report["detections"], {"matched": 1, "missing": 1, "unexpected": 1})
