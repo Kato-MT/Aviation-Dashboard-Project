@@ -18,9 +18,9 @@ corepack enable
 corepack prepare pnpm@11.9.0 --activate
 pnpm install --frozen-lockfile
 pnpm validate
-pnpm build
-pnpm build:offline
 ```
+
+The validation command checks traceability first and includes coverage and both builds. Use `pnpm build:all` for just the type check and the two builds. Run `pnpm test:e2e` for browser and accessibility checks.
 
 Python tooling uses the version and dependencies documented beside each tool. Create a local virtual environment and do not commit it.
 

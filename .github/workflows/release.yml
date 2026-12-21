@@ -59,21 +59,14 @@ jobs:
       - name: Install frozen dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run validation and coverage gates
-        run: |
-          pnpm validate
-          pnpm test:coverage
+      - name: Validate, measure coverage and build both artifacts
+        run: pnpm validate
 
       - name: Require test evidence roots for traceability
         run: node scripts/release/verify-traceability.mjs --require-evidence-paths
 
       - name: Audit high and critical dependency vulnerabilities
         run: pnpm audit --audit-level high
-
-      - name: Build normal and offline artifacts
-        run: |
-          pnpm build
-          pnpm build:offline
 
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium

@@ -272,6 +272,12 @@
       "evidencePaths": [".github/workflows/ci.yml", "tests/integration/ci-routing.test.ts"]
     },
     {
+      "area": "validation-order-and-reuse",
+      "requirements": ["FDW-CM-014"],
+      "tests": ["TC-CM-005"],
+      "evidencePaths": ["package.json", ".github/workflows", "tests/integration/validation.test.ts"]
+    },
+    {
       "area": "release-evidence-and-claims",
       "requirements": ["FDW-CM-008", "FDW-CM-009", "FDW-CM-010"],
       "tests": ["TC-BUILD-001", "TC-BUILD-002", "TC-CM-002", "TC-CM-003"],
