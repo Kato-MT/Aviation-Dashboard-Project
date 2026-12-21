@@ -152,6 +152,10 @@ export class KinematicFusionEstimator {
       throw new Error('Fusion sample index and timestamp must be finite.');
     }
     const deltaSeconds = this.deltaSeconds(input.timestampMs);
+    // Validate all channels before prediction or correction can change the filter.
+    const measurements = SENSOR_MODELS.map(({ sensorId }) =>
+      finiteMeasurement(input.measurements, sensorId),
+    );
     this.predict(deltaSeconds);
     const predicted = { ...this.state };
     const innovations: SensorInnovation[] = [];
@@ -159,8 +163,8 @@ export class KinematicFusionEstimator {
     const altitudeObservations: number[] = [];
     const verticalRateObservations: number[] = [];
 
-    for (const model of SENSOR_MODELS) {
-      const observedValue = finiteMeasurement(input.measurements, model.sensorId);
+    for (const [index, model] of SENSOR_MODELS.entries()) {
+      const observedValue = measurements[index] ?? null;
       if (observedValue === null) {
         missingSensors.push(model.sensorId);
         continue;

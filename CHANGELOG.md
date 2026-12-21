@@ -6,6 +6,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ### Added
 
+- List verification report sections and [export selected queries](analytics/README.md#export-just-the-sections-you-need) in Markdown or JSON.
 - Find campaign run IDs and summary counts with `list-runs`. Filter by campaign or outcome before opening a [stored report](analytics/README.md#find-a-stored-campaign-run).
 
 ### Changed
@@ -15,6 +16,8 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ### Fixed
 
+- Validate sensor measurements before updating the fusion estimate so corrected retries match a clean replay.
+- Protect the history database and SQL files from report overwrites, preserve earlier reports on replacement failure and keep multiline values inside Markdown cells.
 - Return a failing exit code when campaign integrity checks find SQLite errors or orphaned evidence.
 - Cancel delayed and held browser demo messages on Stop, including after the last sample is generated.
 - Reject simulator ports above 65535 before starting the WebSocket server.

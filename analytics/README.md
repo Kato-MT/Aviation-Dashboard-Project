@@ -25,6 +25,30 @@ Expect one measurement each for 1,000, 10,000 and 100,000 samples. The JSON
 file also includes the other [history queries](../docs/analytics-queries.md).
 Queries without matching evidence return empty lists.
 
+## Export just the sections you need
+
+Using the temporary database above, list the available sections and export
+the benchmark averages alongside the slowest individual measurements.
+
+```powershell
+$tool = 'tools/analytics/analytics.py'
+python $tool list-queries
+$selected = Join-Path $folder.FullName 'benchmarks.md'
+python $tool --database $db report --query benchmark_scaling --query slowest_benchmarks --output $selected
+if ($LASTEXITCODE -ne 0) { throw 'Report export failed' }
+Get-Content -Raw $selected
+```
+
+`list-queries` reads the query catalog without opening the database.
+Repeat `--query` to choose sections in order. Repeated names appear once.
+Omit the flag for the full report, or add `--format json` for structured output.
+An unknown section stops the export before any queries run.
+
+Choose a regular output file separate from the database, its journal files,
+the migration scripts and the query catalog. The exporter writes a temporary
+file in the destination directory and replaces the previous report only after
+the write succeeds. Symbolic links are rejected as output paths.
+
 ## Refresh the default report
 
 Imports update the database. Run `pnpm analytics` after importing evidence to

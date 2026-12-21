@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import json
 import sqlite3
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
@@ -433,11 +435,18 @@ def load_named_queries(path: Path = DEFAULT_QUERIES) -> dict[str, str]:
             if current_name:
                 queries[current_name] = "\n".join(current_lines).strip()
             current_name = line.split(":", 1)[1].strip()
+            if not current_name:
+                raise ValueError("Analytical query name cannot be blank.")
+            if current_name in queries:
+                raise ValueError(f"Duplicate analytical query name: {current_name}")
             current_lines = []
         elif current_name:
             current_lines.append(line)
     if current_name:
         queries[current_name] = "\n".join(current_lines).strip()
+    for name, sql in queries.items():
+        if not sql:
+            raise ValueError(f"Missing SQL for analytical query: {name}")
     if len(queries) < 10:
         raise RuntimeError("At least ten named analytical queries are required.")
     return queries
@@ -446,10 +455,25 @@ def load_named_queries(path: Path = DEFAULT_QUERIES) -> dict[str, str]:
 def run_analytical_queries(
     connection: sqlite3.Connection, queries_path: Path = DEFAULT_QUERIES
 ) -> dict[str, list[dict[str, Any]]]:
+    return _execute_queries(connection, load_named_queries(queries_path))
+
+
+def _execute_queries(
+    connection: sqlite3.Connection, queries: Mapping[str, str]
+) -> dict[str, list[dict[str, Any]]]:
     return {
         name: [dict(row) for row in connection.execute(sql)]
-        for name, sql in load_named_queries(queries_path).items()
+        for name, sql in queries.items()
     }
+
+
+def _markdown_cell(value: Any) -> str:
+    text = " ".join(str(value).splitlines())
+    # Escape backslashes first so a trailing slash cannot cancel a pipe escape.
+    text = html.escape(text, quote=False).replace("\\", "\\\\")
+    for character in "|[]*~`":
+        text = text.replace(character, "\\" + character)
+    return text
 
 
 def markdown_report(results: Mapping[str, Sequence[Mapping[str, Any]]]) -> str:
@@ -460,10 +484,10 @@ def markdown_report(results: Mapping[str, Sequence[Mapping[str, Any]]]) -> str:
             lines.extend(["No matching records.", ""])
             continue
         columns = list(rows[0].keys())
-        lines.append("| " + " | ".join(columns) + " |")
+        lines.append("| " + " | ".join(_markdown_cell(column) for column in columns) + " |")
         lines.append("| " + " | ".join("---" for _ in columns) + " |")
         for row in rows:
-            values = [str(row.get(column, "")).replace("|", "\\|").replace("\n", " ") for column in columns]
+            values = [_markdown_cell(row.get(column, "")) for column in columns]
             lines.append("| " + " | ".join(values) + " |")
         lines.append("")
     return "\n".join(lines)
@@ -490,14 +514,59 @@ def build_parser() -> argparse.ArgumentParser:
     benchmark_parser.add_argument("benchmark", type=Path)
     model_parser = subparsers.add_parser("import-model", help="Import learned-model evaluation JSON.")
     model_parser.add_argument("evaluation", type=Path)
-    report_parser = subparsers.add_parser("report", help="Generate all analytical trend reports.")
+    subparsers.add_parser("list-queries", help="List report sections without opening the database.")
+    report_parser = subparsers.add_parser("report", help="Generate analytical trend reports.")
     report_parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     report_parser.add_argument("--output", type=Path)
+    report_parser.add_argument(
+        "--query", action="append", metavar="NAME",
+        help="Include a section from list-queries. Repeat for multiple sections (default all).",
+    )
     return parser
+
+
+def _write_report(output: Path, payload: str) -> None:
+    if output.is_symlink() or (output.exists() and not output.is_file()):
+        raise ValueError("report output must be a regular file")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # Keep the previous report intact until the replacement is fully written.
+    temp = tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="\n", dir=output.parent, delete=False
+    )
+    pending = Path(temp.name)
+    try:
+        with temp:
+            temp.write(payload + "\n")
+        pending.replace(output)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+def _check_report_output(output: Path, database: Path, queries: Path, migrations: Path) -> None:
+    protected = [database, queries, *migrations.glob("*.sql")]
+    protected.extend(Path(str(database) + suffix) for suffix in ("-wal", "-shm", "-journal"))
+    destination = output.resolve()
+    for source in protected:
+        if destination == source.resolve() or (
+            destination.exists() and source.exists() and destination.samefile(source)
+        ):
+            raise ValueError(f"report output must differ from the input file {source}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "list-queries":
+        print(json.dumps({"queries": list(load_named_queries(args.queries))}, indent=2))
+        return 0
+    if args.command == "report":
+        if args.output:
+            _check_report_output(args.output, args.database, args.queries, args.migrations)
+        queries = load_named_queries(args.queries)
+        if args.query:
+            unknown = [name for name in args.query if name not in queries]
+            if unknown:
+                raise ValueError(f"Unknown report section {unknown[0]!r}. See list-queries.")
+            queries = {name: queries[name] for name in args.query}
     with connect_database(args.database) as connection:
         applied = migrate(connection, args.migrations)
         if args.command == "migrate":
@@ -514,11 +583,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "import-model":
             payload = {"evaluationId": import_model_evaluation(connection, load_document(args.evaluation))}
         else:
-            results = run_analytical_queries(connection, args.queries)
+            results = _execute_queries(connection, queries)
             payload = json.dumps(results, indent=2) if args.format == "json" else markdown_report(results)
             if args.output:
-                args.output.parent.mkdir(parents=True, exist_ok=True)
-                args.output.write_text(str(payload) + "\n", encoding="utf-8", newline="\n")
+                _write_report(args.output, payload)
                 print(json.dumps({"output": str(args.output), "queries": len(results)}, indent=2))
                 return 0
             print(payload)
