@@ -45,3 +45,29 @@ class IntegrationEvidenceTests(unittest.TestCase):
         self.assertEqual(
             integration._fit_class_prototypes(examples[::-1], rows[::-1]), (prototypes, ids)
         )
+
+    def test_detection_credit_does_not_imply_correct_classification(self) -> None:
+        labels = [*integration.LABELS, "sensor-lag", "sensor-lag"]
+        predicted = [*integration.LABELS, "oscillation", "unknown"]
+        result = integration._selected_window_evaluation(
+            [{"label": label} for label in labels],
+            [
+                {
+                    "predictedLabel": label,
+                    "anomalous": label not in ("nominal", "unknown"),
+                    "abstained": label == "unknown",
+                }
+                for label in predicted
+            ],
+        )
+
+        lag = result["byFault"]["sensor-lag"]
+        self.assertEqual(lag["answered"], 2)
+        self.assertEqual(lag["detected"], 2)
+        self.assertEqual(lag["correctlyClassified"], 1)
+        self.assertEqual(lag["abstained"], 1)
+        self.assertAlmostEqual(lag["detectionRecall"], 2 / 3)
+        self.assertAlmostEqual(result["minimumPerFaultClassificationRecall"], 1 / 3)
+        self.assertEqual(result["selectedWindowMetrics"]["falseNegatives"], 1)
+        # Sensor lag has F1 of 1/2, oscillation has 2/3 and the other eight are perfect.
+        self.assertAlmostEqual(result["classificationMacroF1"], (0.5 + 2 / 3 + 8) / 10)
