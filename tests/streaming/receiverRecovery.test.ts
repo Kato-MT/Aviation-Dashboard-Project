@@ -162,3 +162,59 @@ it('recovers from a failed socket constructor and signals exhaustion on the next
   expect(exhausted).toHaveBeenCalledOnce();
   client.stop();
 });
+
+it('reconnects for the unfinished source and stops retrying after both have ended', async () => {
+  const first = new Socket();
+  const second = new Socket();
+  const factory = vi.fn().mockReturnValueOnce(first).mockReturnValue(second);
+  const exhausted = vi.fn();
+  const { client, onHealth } = receiver({
+    webSocketFactory: factory,
+    onReconnectExhausted: exhausted,
+  });
+  client.start();
+  const hello = (sourceId: string) => ({
+    protocolVersion: STREAM_PROTOCOL_VERSION,
+    type: 'hello',
+    sourceId,
+    timestamp: new Date(0).toISOString(),
+    sequence: 0,
+    profileId: 'synthetic',
+    schemaVersion: 'telemetry.synthetic.v1',
+    units: {},
+    capabilities: [],
+  });
+  const end = (sourceId: string) =>
+    JSON.stringify({
+      protocolVersion: STREAM_PROTOCOL_VERSION,
+      type: 'end',
+      sourceId,
+      timestamp: new Date(1000).toISOString(),
+      sequence: 1,
+      finalSequence: 1,
+      reason: 'complete',
+    });
+  first.receive(JSON.stringify(hello('alpha')));
+  first.receive(JSON.stringify(hello('bravo')));
+  first.receive(end('alpha'));
+  await vi.advanceTimersByTimeAsync(0);
+  first.emit('close');
+  expect(onHealth).toHaveBeenLastCalledWith(
+    expect.arrayContaining([
+      expect.objectContaining({ sourceId: 'alpha', status: 'ended' }),
+      expect.objectContaining({ sourceId: 'bravo', status: 'disconnected' }),
+    ]),
+  );
+
+  vi.advanceTimersByTime(20);
+  expect(factory).toHaveBeenCalledTimes(2);
+  second.emit('open');
+  second.receive(end('bravo'));
+  await vi.advanceTimersByTimeAsync(0);
+  second.emit('close');
+  vi.advanceTimersByTime(1000);
+  expect(factory).toHaveBeenCalledTimes(2);
+  expect(exhausted).not.toHaveBeenCalled();
+  expect(onHealth.mock.lastCall?.[0].map((source) => source.status)).toEqual(['ended', 'ended']);
+  client.stop();
+});
