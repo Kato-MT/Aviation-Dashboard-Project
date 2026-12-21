@@ -45,7 +45,7 @@
     "@fontsource/inter": "5.2.8",
     "@fontsource/jetbrains-mono": "5.2.8",
     "chart.js": "4.5.1",
-    "papaparse": "5.5.4",
+    "papaparse": "5.7.1",
     "ws": "8.23.0"
   },
   "devDependencies": {
