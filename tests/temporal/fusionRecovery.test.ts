@@ -96,3 +96,29 @@ it('reacquires vertical motion from GPS alone after irregular gaps in all four c
   expect(recovered.uncertainty.verticalRate95[0]).toBeCloseTo(-1.98, 10);
   expect(recovered.uncertainty.verticalRate95[1]).toBeCloseTo(-0.02, 10);
 });
+
+it.each([-1, 1])('keeps an exact three-sigma residual inside the boundary for sign %i', (sign) => {
+  function observe(offset: number) {
+    // Prediction variance 1 + 1 and GPS variance 2 give an innovation sigma of 2.
+    const estimator = new KinematicFusionEstimator({
+      initialAltitude: 100,
+      initialAltitudeVariance: 1,
+      initialVerticalRateVariance: 1,
+      processNoiseAltitude: 0,
+      measurementVariance: { gpsAltitude: 2 },
+    });
+    return estimator.update({
+      sourceId: 'synthetic',
+      sampleIndex: 0,
+      timestampMs: 0,
+      measurements: { gpsAltitude: 100 + sign * offset },
+    }).evidence;
+  }
+  const boundary = observe(6);
+  expect(boundary.innovations[0]?.normalizedInnovation).toBe(sign * 3);
+  expect(boundary.maximumAbsoluteNormalizedInnovation).toBe(3);
+  expect(boundary.message).toContain('within');
+  const beyond = observe(6.02);
+  expect(beyond.maximumAbsoluteNormalizedInnovation).toBeCloseTo(3.01, 10);
+  expect(beyond.message).toContain('exceeded');
+});
