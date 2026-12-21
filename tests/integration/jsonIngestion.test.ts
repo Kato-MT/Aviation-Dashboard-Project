@@ -44,3 +44,21 @@ it('isolates sequence gaps across interleaved sources sharing timestamps and seq
     },
   ]);
 });
+
+it('quarantines a blank unit but analyzes a mismatched unit without changing later samples', async () => {
+  const run = await parse([
+    { ...sample(0), units: { speed: '  ' } },
+    { ...sample(1), units: { speed: ' m/s ' } },
+    sample(2),
+  ]);
+  expect(run.quarantinedRows).toMatchObject([
+    { rowNumber: 1, issues: [{ code: 'MISSING_UNIT', channel: 'speed' }] },
+  ]);
+  expect(run.samples.map((entry) => entry.units)).toEqual([{ ...units, speed: 'm/s' }, units]);
+  const analysis = analyzeTelemetryRun(run, includedBaselineProfile);
+  expect(analysis.analyzedRecords).toBe(2);
+  expect(analysis.findings).toMatchObject([
+    { ruleId: 'schema.unit.missing', rowNumber: 1, channel: 'speed' },
+    { ruleId: 'profile.unit.mismatch', rowNumber: 2, channel: 'speed', observedValue: 'm/s' },
+  ]);
+});
