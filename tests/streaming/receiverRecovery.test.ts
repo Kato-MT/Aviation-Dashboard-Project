@@ -218,3 +218,29 @@ it('reconnects for the unfinished source and stops retrying after both have ende
   expect(onHealth.mock.lastCall?.[0].map((source) => source.status)).toEqual(['ended', 'ended']);
   client.stop();
 });
+
+it('publishes stale and disconnected states, then keeps the missed sequence visible on recovery', async () => {
+  const { client, socket, onHealth } = receiver();
+  client.start();
+  socket.receive(JSON.stringify(heartbeat('alpha', 1)));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(onHealth).toHaveBeenLastCalledWith([
+    expect.objectContaining({ status: 'stale', heartbeatAgeMs: 1000 }),
+  ]);
+  vi.advanceTimersByTime(1000);
+  expect(onHealth).toHaveBeenLastCalledWith([
+    expect.objectContaining({ status: 'disconnected', heartbeatAgeMs: 2000 }),
+  ]);
+  socket.receive(JSON.stringify(heartbeat('alpha', 3)));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(onHealth).toHaveBeenLastCalledWith([
+    expect.objectContaining({
+      status: 'degraded',
+      heartbeatAgeMs: 0,
+      missingMessages: 1,
+      receivedMessages: 2,
+      lastSequence: 3,
+    }),
+  ]);
+  client.stop();
+});
