@@ -1,0 +1,54 @@
+"""Exercise the verification history CLI with isolated local evidence."""
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.analytics import analytics
+
+
+class HistoryReportTests(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.database = self.root / "history.db"
+        self.queries = self.root / "queries.sql"
+        shutil.copyfile(analytics.DEFAULT_QUERIES, self.queries)
+        self.migrations = self.root / "migrations"
+        shutil.copytree(analytics.DEFAULT_MIGRATIONS, self.migrations)
+
+    def cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable, str(Path(analytics.__file__)),
+                "--database", str(self.database), "--queries", str(self.queries),
+                "--migrations", str(self.migrations), *args,
+            ],
+            capture_output=True, text=True, timeout=15,
+        )
+
+    def test_report_cannot_overwrite_its_inputs(self) -> None:
+        setup = self.cli("migrate")
+        self.assertEqual(setup.returncode, 0, setup.stderr)
+        for path in (self.database, self.queries, *self.migrations.glob("*.sql")):
+            with self.subTest(path=path.name):
+                before = path.read_bytes()
+                result = self.cli("report", "--output", str(path))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("report output", result.stderr)
+                self.assertEqual(path.read_bytes(), before)
+
+    def test_database_sidecars_are_reserved_even_when_absent(self) -> None:
+        for suffix in ("-wal", "-shm", "-journal"):
+            with self.subTest(suffix=suffix):
+                target = str(self.database) + suffix
+                result = self.cli("report", "--output", target)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("report output", result.stderr)
+                self.assertFalse(Path(target).exists())
+        self.assertFalse(self.database.exists())

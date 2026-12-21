@@ -496,8 +496,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _check_report_output(output: Path, database: Path, queries: Path, migrations: Path) -> None:
+    protected = [database, queries, *migrations.glob("*.sql")]
+    protected.extend(Path(str(database) + suffix) for suffix in ("-wal", "-shm", "-journal"))
+    destination = output.resolve()
+    for source in protected:
+        if destination == source.resolve() or (
+            destination.exists() and source.exists() and destination.samefile(source)
+        ):
+            raise ValueError(f"report output must differ from the input file {source}")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "report" and args.output:
+        _check_report_output(args.output, args.database, args.queries, args.migrations)
     with connect_database(args.database) as connection:
         applied = migrate(connection, args.migrations)
         if args.command == "migrate":
