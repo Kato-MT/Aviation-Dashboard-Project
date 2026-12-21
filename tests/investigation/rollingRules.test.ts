@@ -24,3 +24,19 @@ it('requires eight contiguous vibration readings after a dropout before reportin
     }),
   );
 });
+
+it('uses independent GPS movement to distinguish a stuck barometer from level flight', () => {
+  const scenario = generateTemporalScenario({ seed: 18, scenarioId: 'nominal', sampleCount: 60 });
+  for (const [index, sample] of scenario.samples.entries()) {
+    sample.measurements.barometricAltitude = 500;
+    sample.measurements.gpsAltitude = index < 6 ? 500 : 508;
+  }
+  const { indications } = analyzeTemporalScenario(scenario, { modelEnabled: false });
+  const stuck = indications.filter(
+    ({ ruleId }) => ruleId === 'investigation.sensor.stuck-barometric-altitude',
+  );
+
+  // Only six-reading windows that straddle the GPS step show relative motion.
+  expect(stuck.map(({ sampleIndex }) => sampleIndex)).toEqual([6, 7, 8, 9, 10]);
+  expect(stuck[0]!.evidence).toMatchObject({ barometricRange: 0, gpsRange: 8 });
+});
