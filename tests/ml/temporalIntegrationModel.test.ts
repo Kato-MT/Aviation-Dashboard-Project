@@ -32,6 +32,39 @@ describe('actual-mission temporal integration model', () => {
     ).toBeGreaterThan(0.05);
   });
 
+  it('TC-TML-020 rejects low per-fault recall despite a stored pass flag', () => {
+    const anomaly = integrationParity.cases.find((item) => item.expected.anomalous);
+    if (!anomaly) throw new Error('Expected an anomalous parity window');
+
+    const scoreAtRecall = (recall: number) =>
+      scoreTemporalFaultModel(
+        {
+          ...integrationArtifact,
+          qualityGate: {
+            ...integrationArtifact.qualityGate,
+            observedMinimumPerFaultClassificationRecall: recall,
+          },
+        },
+        anomaly.window as readonly TemporalSample[],
+        true,
+      );
+
+    expect(scoreAtRecall(0.65)).toMatchObject({
+      activation: { active: true, eligibility: 'eligible' },
+      anomalous: true,
+    });
+    expect(scoreAtRecall(0.64)).toMatchObject({
+      activation: {
+        active: false,
+        eligibility: 'ineligible',
+        inactiveReason: 'quality-gate-failed',
+      },
+      predictedLabel: 'unknown',
+      abstained: true,
+      anomalous: false,
+    });
+  });
+
   it('matches Python for each raw held-out TypeScript mission parity window', () => {
     for (const parityCase of integrationParity.cases) {
       const score = scoreTemporalFaultModel(
