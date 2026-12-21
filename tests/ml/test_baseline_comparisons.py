@@ -65,3 +65,37 @@ class BaselineComparisonTests(unittest.TestCase):
         self.assertEqual(outcomes, [False, True, False, True])
         self.assertEqual(counts["investigation.vibration.rolling-noise"], 2)
         self.assertEqual(counts["investigation.sensor.missing"], 0)
+
+    def test_combination_coverage_counts_each_episode_once(self) -> None:
+        nominal = temporal._generate_challenge_nominal(4101)
+        faults = [
+            temporal._generate_challenge_example(
+                seed, "lag-plus-gain", ("sensor-lag", "gain-error"), 10, 20, 1.0
+            )
+            for seed in (4101, 4102, 4103)
+        ]
+        # One hit on both components, one hit at rank three, and one abstention.
+        ranked = [
+            ("nominal", []),
+            ("gain-error", ["gain-error", "sensor-lag", "fuel-leak"]),
+            ("noise-growth", ["noise-growth", "fuel-leak", "sensor-lag"]),
+            ("unknown", ["fuel-leak", "stuck-value", "noise-growth"]),
+        ]
+        predictions = iter(ranked)
+
+        def predict(_window):
+            label, hypotheses = next(predictions)
+            return {
+                "anomalous": label not in ("unknown", "nominal"),
+                "abstained": label == "unknown",
+                "predictedLabel": label,
+                "hypotheses": [{"faultType": item} for item in hypotheses],
+            }
+
+        summary = temporal._challenge_combination_summary([nominal], faults, predict)
+        coverage = summary["componentHypothesisSummary"]
+        self.assertEqual(coverage["episodes"], 3)
+        self.assertAlmostEqual(coverage["topOneComponentRate"], 1 / 3)
+        self.assertAlmostEqual(coverage["topThreeComponentCoverage"], 2 / 3)
+        self.assertEqual(coverage["abstained"], 1)
+        self.assertEqual(summary["episodeMetrics"]["trueNegatives"], 1)
