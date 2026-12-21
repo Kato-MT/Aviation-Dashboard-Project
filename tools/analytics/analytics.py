@@ -435,11 +435,18 @@ def load_named_queries(path: Path = DEFAULT_QUERIES) -> dict[str, str]:
             if current_name:
                 queries[current_name] = "\n".join(current_lines).strip()
             current_name = line.split(":", 1)[1].strip()
+            if not current_name:
+                raise ValueError("Analytical query name cannot be blank.")
+            if current_name in queries:
+                raise ValueError(f"Duplicate analytical query name: {current_name}")
             current_lines = []
         elif current_name:
             current_lines.append(line)
     if current_name:
         queries[current_name] = "\n".join(current_lines).strip()
+    for name, sql in queries.items():
+        if not sql:
+            raise ValueError(f"Missing SQL for analytical query: {name}")
     if len(queries) < 10:
         raise RuntimeError("At least ten named analytical queries are required.")
     return queries

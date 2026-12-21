@@ -78,3 +78,15 @@ class HistoryReportTests(unittest.TestCase):
             "| --- | --- |",
             r"| alpha\\\|bravo &lt;x&gt; &amp; \[link\](example) end | 0 |",
         ])
+
+    def test_invalid_query_catalog_cannot_silently_drop_a_report_section(self) -> None:
+        catalog = self.queries.read_text(encoding="utf-8")
+        for extra, reason in (
+            ("-- name: recurring_faults\nSELECT 1;", "Duplicate analytical query name"),
+            ("-- name:    \nSELECT 1;", "name cannot be blank"),
+            ("-- name: unfinished\n", "Missing SQL"),
+        ):
+            with self.subTest(reason=reason):
+                self.queries.write_text(catalog + "\n" + extra, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, reason):
+                    analytics.load_named_queries(self.queries)
