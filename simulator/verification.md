@@ -69,3 +69,27 @@ Expect `True`. For a negative control, restart with `--seed 8` in place of
 `--seed 7` and repeat this comparison against the first capture. Expect
 `False` because the measurements include seeded noise. Keep the source count
 and order fixed when comparing seeds.
+
+## Diagnose a schema mismatch
+
+Restart terminal A with the schema fault alone. Keep the two-source setup
+because this fault targets the first two message positions in the stream.
+
+```powershell
+node --import tsx simulator/server.ts --port 18421 --sources 2 --samples 10 --interval-ms 25 --seed 7 --faults schema-mismatch
+```
+
+In terminal B, compare the new handshakes with the original capture.
+
+```powershell
+$faultPath = $capture | node --input-type=module
+if ($LASTEXITCODE -ne 0) { throw 'Fault capture failed' }
+$faultRun = Get-Content -Raw -LiteralPath $faultPath | ConvertFrom-Json
+($messages + $faultRun) | Where-Object type -eq hello |
+    Select-Object sourceId, protocolVersion, schemaVersion
+```
+
+Both sources still use protocol `1.0.0`. The advertised schema changes from
+`telemetry.synthetic.v1` to `unsupported.synthetic.v999`. A successful WebSocket
+connection and a readable envelope alone cannot establish schema compatibility.
+Stop the simulator with Ctrl+C and omit `--faults` to restore the original setup.
