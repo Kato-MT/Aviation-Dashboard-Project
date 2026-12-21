@@ -48,3 +48,24 @@ The heartbeat and end both refer to the time of the last sample.
 Press Ctrl+C in terminal A after each capture. The server stays open after a
 normal close and a second client cannot restart a finished run. If the client
 times out, restart the server and connect only the capture client.
+
+## Compare repeated runs
+
+Keep terminal B open. Restart the same command in terminal A, then compare
+the telemetry in terminal B. Exclude heartbeat uptime because it measures
+elapsed wall time and can vary between runs.
+
+```powershell
+$secondPath = $capture | node --input-type=module
+if ($LASTEXITCODE -ne 0) { throw 'Second capture failed' }
+$second = Get-Content -Raw -LiteralPath $secondPath | ConvertFrom-Json
+function Get-SyntheticTelemetry($run) {
+    $run | Where-Object type -eq telemetry | ConvertTo-Json -Depth 5 -Compress
+}
+(Get-SyntheticTelemetry $messages) -ceq (Get-SyntheticTelemetry $second)
+```
+
+Expect `True`. For a negative control, restart with `--seed 8` in place of
+`--seed 7` and repeat this comparison against the first capture. Expect
+`False` because the measurements include seeded noise. Keep the source count
+and order fixed when comparing seeds.
