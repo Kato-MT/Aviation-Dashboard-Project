@@ -17,3 +17,4 @@ Bundle runtime code, dependencies, and fonts locally. Produce a self-contained o
 - Release artifacts can be verified with SHA-256 checksums.
 - Evidence reports are smaller and expose less user-selected data.
 - Source-inclusive exports need a clear warning and separate test coverage.
+- Default diagnostic and verification reports include original values where validation or finding evidence records them. Findings CSV also contains finding values. The separate validation summary projects only counts, enumerated issue codes and recorded row locations.

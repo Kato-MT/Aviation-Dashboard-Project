@@ -244,26 +244,57 @@
                   >Unknown</span
                 >
               </div>
+              <p id="sample-source" class="monitor-source"></p>
               <dl class="reading-list">
                 <div>
                   <dt>Altitude</dt>
-                  <dd><strong id="reading-altitude">---</strong> <span>ft</span></dd>
+                  <dd>
+                    <strong id="reading-altitude">---</strong>
+                    <span id="reading-altitude-unit"></span>
+                  </dd>
+                  <dd class="reading-note" id="reading-altitude-note" hidden></dd>
                   <dd class="reading-meter">
-                    <meter id="meter-altitude" min="0" max="50000" value="0">0</meter>
+                    <meter
+                      hidden
+                      aria-label="Altitude"
+                      id="meter-altitude"
+                      min="0"
+                      max="50000"
+                      value="0"
+                    >
+                      0
+                    </meter>
                   </dd>
                 </div>
                 <div>
                   <dt>Airspeed</dt>
-                  <dd><strong id="reading-speed">---</strong> <span>kt</span></dd>
+                  <dd>
+                    <strong id="reading-speed">---</strong> <span id="reading-speed-unit"></span>
+                  </dd>
+                  <dd class="reading-note" id="reading-speed-note" hidden></dd>
                   <dd class="reading-meter">
-                    <meter id="meter-speed" min="0" max="700" value="0">0</meter>
+                    <meter
+                      hidden
+                      aria-label="Airspeed"
+                      id="meter-speed"
+                      min="0"
+                      max="700"
+                      value="0"
+                    >
+                      0
+                    </meter>
                   </dd>
                 </div>
                 <div>
                   <dt>Fuel</dt>
-                  <dd><strong id="reading-fuel">---</strong> <span>%</span></dd>
+                  <dd>
+                    <strong id="reading-fuel">---</strong> <span id="reading-fuel-unit"></span>
+                  </dd>
+                  <dd class="reading-note" id="reading-fuel-note" hidden></dd>
                   <dd class="reading-meter">
-                    <meter id="meter-fuel" min="0" max="100" value="0">0</meter>
+                    <meter hidden aria-label="Fuel" id="meter-fuel" min="0" max="100" value="0">
+                      0
+                    </meter>
                   </dd>
                 </div>
               </dl>
@@ -286,40 +317,105 @@
           </aside>
 
           <div class="chart-stack">
+            <div class="panel compact-panel clock-controls">
+              <label for="monitor-axis">Chart axis</label>
+              <select id="monitor-axis" aria-describedby="monitor-clock-status" disabled>
+                <option value="order">Replay order</option>
+                <option value="elapsed">Elapsed time</option>
+              </select>
+              <p id="monitor-clock-status">Load a run to inspect its chart axis.</p>
+              <p id="monitor-clock-position" hidden></p>
+              <div
+                id="monitor-bookmark-controls"
+                class="button-row"
+                role="group"
+                aria-label="Replay bookmark"
+              >
+                <button id="monitor-bookmark-save" class="button secondary" type="button" disabled>
+                  Save bookmark
+                </button>
+                <button id="monitor-bookmark-open" class="button secondary" type="button" disabled>
+                  Open bookmark
+                </button>
+                <input
+                  id="monitor-bookmark-file"
+                  type="file"
+                  accept=".json,application/json"
+                  hidden
+                />
+              </div>
+              <p id="monitor-bookmark-status" role="status">Load telemetry to use a bookmark.</p>
+            </div>
+            <details class="panel compact-panel monitor-intervals" id="monitor-intervals">
+              <summary>Largest observed intervals</summary>
+              <p id="monitor-interval-summary">Load a run to inspect its intervals.</p>
+              <ol id="monitor-interval-list"></ol>
+            </details>
+            <details class="trace-guide">
+              <summary>How to read the charts</summary>
+              <p>
+                The white ring marks the selected compatible reading. Red dots mark samples where a
+                numeric rule reported a finding for this channel. Each sample counts once, even when
+                several rules flagged it. A gap breaks the line.
+              </p>
+              <p>
+                Each overview shows up to 2,000 readings per source and channel. Longer traces
+                retain the lowest and highest readings in each group along the chosen axis. The
+                counts show how many readings, finding points and continuous segments the overview
+                includes. Scrub to a sample or select a finding in Diagnostics to see its exact
+                reading.
+              </p>
+              <p>
+                Elapsed time uses the first timestamp of the selected source as its origin. The axis
+                resolves milliseconds. Finer original timestamps can share one position. Dots show
+                observations. On both axes, lines connect readings within the profile cadence limit
+                and break at equal or backward clock steps. With no cadence limit the chart shows
+                dots alone. Scrubbing always follows the stored record order.
+              </p>
+            </details>
             <section class="panel chart-panel">
+              <p class="eyebrow" id="trace-altitude-source">Selected source</p>
               <div class="panel-heading">
-                <div>
-                  <p class="eyebrow">Channel ALTITUDE_FT</p>
-                  <h2>Altitude</h2>
-                </div>
+                <h2>Altitude</h2>
                 <strong id="chart-altitude-value">---</strong>
               </div>
               <div class="chart-wrapper">
-                <canvas id="chart-altitude" aria-label="Altitude over time" role="img"></canvas>
+                <canvas
+                  id="chart-altitude"
+                  aria-describedby="trace-altitude-source chart-altitude-value monitor-clock-status monitor-clock-position"
+                  aria-label="Altitude over time"
+                  role="img"
+                ></canvas>
               </div>
             </section>
             <section class="panel chart-panel">
+              <p class="eyebrow" id="trace-speed-source">Selected source</p>
               <div class="panel-heading">
-                <div>
-                  <p class="eyebrow">Channel AIRSPEED_KTS</p>
-                  <h2>Airspeed</h2>
-                </div>
+                <h2>Airspeed</h2>
                 <strong id="chart-speed-value">---</strong>
               </div>
               <div class="chart-wrapper">
-                <canvas id="chart-speed" aria-label="Airspeed over time" role="img"></canvas>
+                <canvas
+                  id="chart-speed"
+                  aria-describedby="trace-speed-source chart-speed-value monitor-clock-status monitor-clock-position"
+                  aria-label="Airspeed over time"
+                  role="img"
+                ></canvas>
               </div>
             </section>
             <section class="panel chart-panel">
+              <p class="eyebrow" id="trace-fuel-source">Selected source</p>
               <div class="panel-heading">
-                <div>
-                  <p class="eyebrow">Channel FUEL_PCT</p>
-                  <h2>Fuel level</h2>
-                </div>
+                <h2>Fuel level</h2>
                 <strong id="chart-fuel-value">---</strong>
               </div>
               <div class="chart-wrapper">
-                <canvas id="chart-fuel" aria-label="Fuel level over time" role="img"></canvas>
+                <canvas
+                  id="chart-fuel"
+                  aria-describedby="trace-fuel-source chart-fuel-value monitor-clock-status monitor-clock-position"
+                  aria-label="Fuel level over time"
+                  role="img"
+                ></canvas>
               </div>
             </section>
           </div>
@@ -339,9 +435,18 @@
             <p class="eyebrow">Evidence-backed fault isolation</p>
             <h2>Diagnostics</h2>
             <p>Inspect every finding and validation issue without losing invalid source rows.</p>
+            <p id="findings-export-help">
+              Findings CSV includes source identifiers, observed values and finding evidence.
+            </p>
           </div>
           <div class="heading-actions">
-            <button id="export-findings" class="button secondary" type="button" disabled>
+            <button
+              id="export-findings"
+              aria-describedby="findings-export-help"
+              class="button secondary"
+              type="button"
+              disabled
+            >
               Export findings CSV
             </button>
           </div>
@@ -384,7 +489,12 @@
               <h2>Findings <span id="filtered-count">0</span></h2>
             </div>
           </div>
-          <div class="table-scroll">
+          <div
+            class="table-scroll"
+            role="region"
+            aria-label="Scrollable diagnostic findings"
+            tabindex="0"
+          >
             <table>
               <caption class="visually-hidden">
                 Filterable diagnostic findings
@@ -416,6 +526,71 @@
                 <h2>Quarantined rows <span id="quarantine-count">0</span></h2>
               </div>
             </div>
+            <p id="validation-summary-help" class="section-help">
+              Download record counts, issue codes and affected row numbers for the entire run. The
+              summary excludes submitted values and identifiers.
+            </p>
+            <button
+              type="button"
+              id="export-validation-summary"
+              aria-describedby="validation-summary-help"
+              class="button secondary"
+              disabled
+            >
+              Download validation summary
+            </button>
+            <p id="validation-summary-status" class="section-help" role="status"></p>
+            <div id="quarantine-controls" hidden>
+              <label for="quarantine-filter">Issue code</label>
+              <select id="quarantine-filter" aria-controls="quarantine-list">
+                <option value="">All issue codes</option>
+              </select>
+              <form id="quarantine-pagination" aria-label="Quarantined row pages" hidden>
+                <div class="button-row">
+                  <button
+                    type="button"
+                    class="button secondary"
+                    id="quarantine-prev"
+                    aria-controls="quarantine-list"
+                    disabled
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    class="button secondary"
+                    id="quarantine-next"
+                    aria-controls="quarantine-list"
+                    disabled
+                  >
+                    Next
+                  </button>
+                </div>
+                <div class="quarantine-jump">
+                  <label for="quarantine-page">Page</label>
+                  <input
+                    type="number"
+                    id="quarantine-page"
+                    inputmode="numeric"
+                    min="1"
+                    step="1"
+                    value="1"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    class="button secondary"
+                    id="quarantine-go"
+                    aria-controls="quarantine-list"
+                  >
+                    Go to page
+                  </button>
+                </div>
+              </form>
+            </div>
+            <p id="quarantine-summary" class="section-help" role="status" aria-atomic="true">
+              Showing 0 of 0 matching rows. 0 quarantined in total.
+            </p>
             <div id="quarantine-list" class="stack-list">
               <p class="empty-state">No quarantined rows.</p>
             </div>
@@ -463,9 +638,18 @@
             <p>
               Compare stable finding identities and expose resolved, persisting, and new behavior.
             </p>
+            <p id="verification-export-help">
+              Verification JSON includes run identifiers, validation details and finding values.
+            </p>
           </div>
           <div class="heading-actions">
-            <button id="export-verification" class="button primary" type="button" disabled>
+            <button
+              id="export-verification"
+              aria-describedby="verification-export-help"
+              class="button primary"
+              type="button"
+              disabled
+            >
               Export verification JSON
             </button>
           </div>
@@ -827,25 +1011,40 @@
               <p>Run declared scenarios across disjoint seeds without blocking the interface.</p>
             </div>
             <div class="heading-actions">
+              <button id="campaign-open" class="button secondary" type="button">
+                Open campaign JSON
+              </button>
+              <input
+                id="campaign-report-file"
+                type="file"
+                accept=".json,application/json"
+                aria-label="Campaign report file"
+                hidden
+              />
               <button id="campaign-export" class="button secondary" type="button" disabled>
                 Export campaign JSON
               </button>
             </div>
           </div>
+          <p id="campaign-open-status" class="section-help" role="status"></p>
           <div class="campaign-controls">
             <label>
               Seeds, comma separated
               <input id="campaign-seeds" type="text" value="3101, 3102, 3103" />
             </label>
             <button id="campaign-run" class="button primary" type="button">Run campaign</button>
+            <button id="campaign-continue" class="button secondary" type="button" disabled>
+              Continue remaining cases
+            </button>
             <button id="campaign-cancel" class="button quiet" type="button" disabled>Cancel</button>
           </div>
+          <p id="campaign-continue-status" class="section-help" role="status"></p>
           <label for="campaign-progress">Campaign progress</label>
           <progress id="campaign-progress" max="1" value="0">0%</progress>
           <p id="campaign-progress-label" class="section-help" role="status" aria-live="polite">
             Not started.
           </p>
-          <div class="campaign-metrics" aria-label="Campaign metrics">
+          <div class="campaign-metrics" role="group" aria-label="Campaign metrics">
             <dl class="definition-grid">
               <div>
                 <dt>Status</dt>
@@ -856,7 +1055,7 @@
                 <dd id="campaign-cases">0</dd>
               </div>
               <div>
-                <dt>Episode F1</dt>
+                <dt>Legacy first-onset F1</dt>
                 <dd id="campaign-f1">N/A</dd>
               </div>
               <div>
@@ -864,7 +1063,7 @@
                 <dd id="campaign-far-run">N/A</dd>
               </div>
               <div>
-                <dt>Median detection delay</dt>
+                <dt>Legacy median detection delay</dt>
                 <dd id="campaign-delay">N/A</dd>
               </div>
               <div>
@@ -878,6 +1077,111 @@
               Campaign results will show expected, missing, and unexpected detections.
             </p>
           </div>
+          <section class="campaign-comparison" aria-labelledby="campaign-compare-heading">
+            <h3 id="campaign-compare-heading">Compare saved campaigns</h3>
+            <p class="section-help">
+              Choose two local campaign JSON exports to compare their recorded synthetic cases.
+            </p>
+            <div class="comparison-inputs">
+              <label
+                >Baseline report<input
+                  type="file"
+                  id="campaign-compare-baseline"
+                  accept=".json,application/json"
+              /></label>
+              <label
+                >Candidate report<input
+                  type="file"
+                  id="campaign-compare-candidate"
+                  accept=".json,application/json"
+              /></label>
+              <button class="button secondary" id="campaign-compare-run" type="button" disabled>
+                Compare reports
+              </button>
+            </div>
+            <p id="campaign-compare-status" class="section-help" role="status"></p>
+            <div id="campaign-compare-result" hidden>
+              <h4>Case coverage</h4>
+              <div id="campaign-compare-coverage"></div>
+              <h4>Legacy first-onset expected detections</h4>
+              <div id="campaign-compare-episodes"></div>
+              <h4 id="campaign-active-heading">Paired active-window detections</h4>
+              <section
+                id="campaign-compare-active"
+                aria-labelledby="campaign-active-heading"
+              ></section>
+              <h4>Nominal false alarms</h4>
+              <div id="campaign-compare-nominal"></div>
+              <label for="campaign-compare-case">Inspect a case</label>
+              <select id="campaign-compare-case"></select>
+              <div id="campaign-compare-detail"></div>
+              <div class="comparison-sides signal-actions">
+                <div>
+                  <button
+                    id="campaign-signal-baseline"
+                    class="button secondary"
+                    type="button"
+                    aria-describedby="campaign-signal-baseline-reason"
+                  >
+                    Reproduce baseline signal
+                  </button>
+                  <p class="section-help" id="campaign-signal-baseline-reason"></p>
+                </div>
+                <div>
+                  <button
+                    id="campaign-signal-candidate"
+                    class="button secondary"
+                    type="button"
+                    aria-describedby="campaign-signal-candidate-reason"
+                  >
+                    Reproduce candidate signal
+                  </button>
+                  <p class="section-help" id="campaign-signal-candidate-reason"></p>
+                </div>
+              </div>
+              <details>
+                <summary>Report provenance</summary>
+                <div id="campaign-compare-provenance" class="comparison-sides"></div>
+              </details>
+            </div>
+            <dialog id="campaign-signal-view" aria-labelledby="campaign-signal-title">
+              <div class="signal-heading">
+                <h3 id="campaign-signal-title">Case signal</h3>
+                <button
+                  type="button"
+                  id="campaign-signal-return"
+                  class="button secondary"
+                  autofocus
+                >
+                  Back to comparison
+                </button>
+              </div>
+              <p id="campaign-signal-status" class="section-help" role="status"></p>
+              <div id="campaign-signal-content" hidden>
+                <p id="campaign-signal-case"></p>
+                <label for="campaign-signal-sensor">Signal channel</label>
+                <select id="campaign-signal-sensor"></select>
+                <div class="signal-wave">
+                  <canvas
+                    id="campaign-signal-chart"
+                    role="img"
+                    aria-label="Regenerated sensor measurements across the case"
+                  ></canvas>
+                </div>
+                <label for="campaign-signal-sample">Sample index</label>
+                <input id="campaign-signal-sample" type="range" min="0" max="0" value="0" />
+                <p id="campaign-signal-reading" role="status"></p>
+                <p id="campaign-signal-timeline"></p>
+                <h4>Saved detector evidence</h4>
+                <p id="campaign-signal-detector"></p>
+                <ul id="campaign-signal-events"></ul>
+                <details>
+                  <summary>Input and report provenance</summary>
+                  <div id="campaign-signal-provenance"></div>
+                </details>
+              </div>
+            </dialog>
+          </section>
         </section>
       </section>
 
@@ -898,7 +1202,13 @@
             </p>
           </div>
           <div class="heading-actions">
-            <button id="export-run" class="button primary" type="button" disabled>
+            <button
+              id="export-run"
+              aria-describedby="run-export-help"
+              class="button primary"
+              type="button"
+              disabled
+            >
               Export run evidence
             </button>
           </div>
@@ -941,8 +1251,10 @@
               <input id="include-source-export" type="checkbox" />
               Include uploaded source data in JSON export
             </label>
-            <p class="section-help">
-              Source data is excluded by default and only included by this explicit choice.
+            <p id="run-export-help" class="section-help">
+              Run evidence includes identifiers, issue messages, observed values and finding
+              evidence. Selecting this box also includes source definitions, accepted samples and
+              raw quarantined rows.
             </p>
           </section>
 

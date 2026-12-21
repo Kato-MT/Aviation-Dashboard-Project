@@ -1,5 +1,11 @@
 import TemporalCampaignWorker from '../workers/temporalCampaign.worker?worker&inline';
-import { assertCampaignResult, verifyCampaignResultIntegrity } from './serialization';
+import {
+  assertCampaignResult,
+  assertPreservedCampaignPrefix,
+  continuationProblem,
+  verifyCampaignResultIntegrity,
+} from './serialization';
+import temporalRuntime from './temporalRuntime.json';
 import {
   CAMPAIGN_WORKER_PROTOCOL_VERSION,
   isCampaignWorkerResponse,
@@ -33,6 +39,7 @@ export interface CampaignWorkerWatchdogOptions {
 }
 
 interface ActiveRun {
+  previous?: CampaignResult | undefined;
   requestId: string;
   onProgress: (progress: CampaignProgress) => void;
   resolve: (result: CampaignResult) => void;
@@ -190,6 +197,23 @@ export class TemporalCampaignBrowserClient {
   }
 
   run(spec: CampaignSpec, options: BrowserCampaignRunOptions = {}): Promise<CampaignResult> {
+    return this.request(spec, options);
+  }
+
+  continue(
+    previous: CampaignResult,
+    options: BrowserCampaignRunOptions = {},
+  ): Promise<CampaignResult> {
+    const problem = continuationProblem(previous, temporalRuntime.sha256);
+    if (problem) return Promise.reject(new Error(problem));
+    return this.request(previous.spec, options, structuredClone(previous));
+  }
+
+  private request(
+    spec: CampaignSpec,
+    options: BrowserCampaignRunOptions,
+    previous?: CampaignResult,
+  ): Promise<CampaignResult> {
     if (this.terminated) {
       return Promise.reject(new Error('Temporal campaign browser client has been terminated.'));
     }
@@ -213,6 +237,7 @@ export class TemporalCampaignBrowserClient {
 
     return new Promise<CampaignResult>((resolve, reject) => {
       const active: ActiveRun = {
+        previous,
         requestId,
         onProgress: options.onProgress ?? (() => undefined),
         resolve,
@@ -238,12 +263,21 @@ export class TemporalCampaignBrowserClient {
         );
       }, this.runTimeoutMs);
       try {
-        worker.postMessage({
-          protocolVersion: CAMPAIGN_WORKER_PROTOCOL_VERSION,
-          type: 'campaign.run',
-          requestId,
-          spec,
-        });
+        worker.postMessage(
+          previous
+            ? {
+                protocolVersion: CAMPAIGN_WORKER_PROTOCOL_VERSION,
+                type: 'campaign.continue',
+                requestId,
+                result: previous,
+              }
+            : {
+                protocolVersion: CAMPAIGN_WORKER_PROTOCOL_VERSION,
+                type: 'campaign.run',
+                requestId,
+                spec,
+              },
+        );
       } catch (error) {
         this.failActiveAndRecycle(normalizedError(error));
       }
@@ -323,6 +357,14 @@ export class TemporalCampaignBrowserClient {
       if (value.type === 'campaign.result' || value.type === 'campaign.cancelled') {
         try {
           await verifyCampaignResultIntegrity(value.result);
+          if (active.previous) {
+            assertPreservedCampaignPrefix(active.previous, value.result);
+            if (
+              value.result.status === 'cancelled' &&
+              continuationProblem(value.result, temporalRuntime.sha256)
+            )
+              throw new Error('Continued campaign returned an unusable checkpoint.');
+          }
         } catch (error) {
           if (this.active === active) this.failActiveAndRecycle(normalizedError(error));
           return;

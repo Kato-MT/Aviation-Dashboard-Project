@@ -4,6 +4,8 @@ StrykerJS changes small pieces of the deterministic core and checks whether the 
 
 ## Configuration
 
+The test, watch, coverage and mutation commands verify the campaign generator and worker against the original source files before starting the runner. Stryker then instruments its own copy, including the generator’s random number function. The modified copy cannot match the original file digests. Tests still reject incompatible executor identities and damaged reports before scheduling any cases.
+
 - Scope: adapters, core rules, and deterministic fault injection
 - Runner: Vitest
 - Checker: TypeScript

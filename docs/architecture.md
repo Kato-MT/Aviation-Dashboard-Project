@@ -36,11 +36,33 @@ The deterministic path is the authority. Experimental model output is an additio
 ### 1. External inputs
 
 - **Legacy CSV adapter:** preserves the included fixture and its exact field mapping.
-- **Versioned JSON adapter:** requires a supported schema version and explicit units.
+- **Versioned JSON adapter:** requires a supported schema version and explicit units. Monitor imports `telemetry.v1` sample timestamps with the calendar and clock rules below.
 - **Browser demo adapter:** produces protocol messages locally without a network dependency.
 - **WebSocket adapter:** accepts only the documented versioned message protocol.
 
 Adapters do not guess units, repair malformed values, or silently discard records. A mapping either declares the external field and unit or fails validation.
+
+#### Legacy CSV field counts and locations
+
+Legacy CSV adapter 2.1.0 checks each nonblank logical record against the number of header fields before assigning names. A wide or short record is quarantined with one recoverable `MALFORMED_CSV` issue. Diagnostics gives its physical start line and the actual and expected counts. Other full-width records continue through the usual value and unit checks.
+
+Named extra columns count toward the declared width. Supply an empty field explicitly for an optional sequence or note, or omit its column from the header for the entire file. A missing field in the middle of a numeric row can otherwise shift later values into plausible channels. Equal-width data still depends on the producer using the declared column order.
+
+The header and every retained record use one-based physical start lines. CRLF counts as one line break, and lone CR and LF each count as one. Blank records advance the source location. Quoted newlines remain in the field and advance the physical line. Elapsed CSV timestamps still use minutes and seconds.
+
+Standard diagnostic exports include counts and locations for width failures. Enabling **Include uploaded source data in JSON export** also includes the ordered decoded fields in `quarantinedRows[].raw.cells`. Quotes used as CSV syntax have already been decoded. Matched-width rows with value errors retain their existing named-field evidence.
+
+#### Telemetry sample timestamps
+
+JSON adapter 2.1.0 reads an explicit instant for every sample. Use a four-digit Gregorian calendar date, `T`, a 24-hour clock with seconds, and either `Z` or a numeric offset in `±HH:MM` form. Lowercase `t` and `z` and surrounding whitespace are accepted. Offset hours range from 00 to 23 and minutes from 00 to 59. `-00:00` gives the same known UTC instant as `Z` while preserving the original spelling.
+
+For example, `2026-12-02T07:00:00.123987-05:00` normalizes to `2026-12-02T12:00:00.123Z`. Fractions may have one or more digits. Short fractions are padded on the right, and digits beyond milliseconds are truncated. Each accepted sample keeps its original timestamp. Years 0000 through 9999 use proleptic Gregorian leap-year rules. When an offset carries the UTC date across these limits, the normalized string uses the signed six-digit UTC year returned by `toISOString()`, such as `-000001` or `+010000`.
+
+Date-only values, a local time without a zone, compact offsets such as `-0500`, impossible calendar dates, hour 24, and leap-second notation are quarantined. Earlier adapters delegated these strings to the host parser, which accepted some and could normalize them differently by time zone. Diagnostics identifies the sample row and reason. Correct the source clock or supply the known zone before reopening the file.
+
+A local JSON file must be valid UTF-8. A leading UTF-8 BOM is permitted. Provenance reports the byte count and SHA-256 of the original file, including any BOM, original line endings and non-ASCII content. A malformed UTF-8 document records its byte identity and blocks analysis. A programmatic string uses its UTF-8 encoding. An already-parsed object uses the adapter's stable JSON serialization. Offsets that describe the same instant may have different source-file digests.
+
+Legacy CSV uses elapsed minutes and seconds. The separate streaming envelope carries its own timestamp and the stream-health display uses receipt time. The campaign worker uses generated mission clocks.
 
 ### 2. Validation and normalization
 
@@ -48,6 +70,8 @@ Validation is split into two levels:
 
 - **Fatal run issues** prevent analysis, such as an unsupported schema, missing required columns, incompatible profile, or input above a hard limit.
 - **Recoverable row issues** quarantine the affected record and remain visible in the verification report, such as blank, nonnumeric, nonfinite, or invalid timestamp values.
+
+Diagnostics indexes the current run's quarantined records by issue code. Each distinct code contributes the original row once to its matching list. The panel renders at most 25 records per page and keeps their original import order, source row numbers and all issue messages. JSON timestamp errors share the bounded text preview used by the findings table. Choosing another code starts on the first matching page. Replacing the run clears the filter and page. The index holds references to the original records and is used only for display.
 
 The normalized representation has one time basis and explicitly declared units. Raw source values are retained only as limited evidence where safe and necessary. They are never interpreted as markup.
 
@@ -137,9 +161,24 @@ The browser layer renders five views from immutable application state:
 
 All status is represented with text and icons in addition to color. Controls expose accessible names and keyboard behavior. A failed load clears or replaces incompatible current state so prior results cannot be mistaken for the new file.
 
+#### Monitor display and replay
+
+A source-local trace uses the channel named by the selected profile and checks its recorded unit exactly. Missing or incompatible readings interrupt that trace. A quarantined source row interrupts its own trace, and an unassigned rejected row can interrupt every source. Monitor can still show the original number and its recorded unit beside a hidden gauge. Numeric rules require a finite value in the exact profile unit. A missing or incompatible reading interrupts only the affected source and channel. A quarantine interrupts histories for the affected source, or all possible sources for a row without an identity. Timing and sequence checks remain independent. The pointwise preview requires the fixed-wing profile and all declared model inputs in their expected units. A stream must declare those units for its own source in the current connection.
+
+Elapsed coordinates use signed millisecond differences from the source's first accepted record. Charts bound the number of plotted points and retain extrema. The cursor always refers to an original accepted record. Intervals connect adjacent accepted records in the same source with a positive duration. The endpoints are observations, with no inference about intervening data.
+
+Local JSON bookmarks contain a version, hashes, an observation index, the axis and, for interval bookmarks, two endpoint indices. Opening a bookmark checks the dataset digest, adapter, profile, interpretation and selected indices before changing the view. The hashes detect mismatch and do not authenticate the sender.
+
 ### 8. Exports
 
-JSON verification reports and CSV findings are versioned evidence artifacts. They exclude uploaded source samples by default. A source-data export requires a separate explicit user choice and is clearly labeled.
+Diagnostic and verification JSON include identifiers, provenance, complete validation issues and finding evidence, which can contain submitted values. Findings CSV includes source IDs, times, channels, observed and expected values, and evidence. The source checkbox adds source definitions, complete accepted samples and raw quarantined rows to Configuration's run export.
+
+Diagnostics can also download `validation-summary.v1.json` from the current run. The [closed JSON schema](../schemas/validation-summary.v1.schema.json) allows only the version, record totals, fatal status, fixed issue codes, counts and row numbers. Unsupported issue codes, invalid locations or invalid totals prevent the download.
+
+- `receivedRecords` is the adapter-recorded total. Fatal validation can stop evaluation before any rows are accepted or quarantined. A malformed or unparsed file may yield only a partial count of its intended records.
+- `issues` counts the entire canonical validation issue list. `byCode` contains the same counts for each observed code in alphabetical order. Neither the quarantine list nor rule-engine findings contribute additional occurrences. Accepted measurements can produce rule warnings with zero validation issues.
+- `affectedRowNumbers` lists the distinct positive locations in ascending order. CSV uses physical source lines, including a fatal header or syntax location when recorded. JSON uses one-based sample positions. A recorded location does not imply that a data record was quarantined.
+- `occurrences` counts every issue, including repeats on one row. `affectedRowCount` counts distinct locations. `runLevelOccurrences` counts issues without a recorded location. `fatalOccurrences` counts fatal issues with or without a location.
 
 ### 9. v2.1 streaming
 

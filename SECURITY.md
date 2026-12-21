@@ -26,7 +26,8 @@ Do not include personal, proprietary, controlled, or operational data. The maint
 
 - The workbench treats uploaded files and WebSocket messages as hostile input.
 - Uploaded source records remain local to the browser unless the user explicitly exports them.
-- Verification exports omit source records by default.
+- Diagnostic and verification JSON retain identifiers, issue messages, observed values and finding evidence. Findings CSV retains identifiers, values and evidence. The run evidence checkbox adds complete source records to diagnostic JSON.
+- The local validation summary discloses adapter totals, fatal status, fixed issue codes and counts, and positive row locations. Counts and locations reveal the distribution of validation problems.
 - No credential, secret, or private endpoint belongs in source control, fixtures, screenshots, issues, logs, or reports.
 - The simulator binds to a local interface by default and emits synthetic data only.
 - The application is not a safety, maintenance, certification, or operational decision system.

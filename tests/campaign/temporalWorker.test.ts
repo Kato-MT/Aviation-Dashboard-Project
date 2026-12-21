@@ -8,6 +8,10 @@ import {
 } from '../../src/campaign/types';
 import { buildDefaultTemporalCampaignSpec } from '../../src/campaign/defaultTemporalCampaign';
 import { CAMPAIGN_WORKER_PROTOCOL_VERSION } from '../../src/campaign/worker-protocol';
+import { sha256Hex } from '../../src/core/hash';
+import { generateTemporalScenario } from '../../src/temporal/generator';
+import { stableCampaignStringify } from '../../src/campaign/serialization';
+import temporalGenerator from '../../src/campaign/temporalGenerator.json';
 import {
   createTemporalCampaignWorkerHandler,
   executeTemporalCampaign,
@@ -47,6 +51,23 @@ function abortError(): Error {
 }
 
 describe('temporal campaign worker execution', () => {
+  it('preserves relative episode timing, findings and metrics when the absolute campaign clock shifts', async () => {
+    const campaign = buildDefaultTemporalCampaignSpec([17], '2026-07-17T12:00:00.000Z');
+    campaign.scenarios = campaign.scenarios.filter(
+      (scenario) => scenario.scenarioId === 'stuck-value--high-long-descent',
+    );
+    const shifted = { ...campaign, createdAt: '2026-09-12T03:00:00.000Z' };
+    const before = await executeTemporalCampaign(campaign, new AbortController().signal);
+    const after = await executeTemporalCampaign(shifted, new AbortController().signal);
+    expect(after.cases[0]!.detections).toEqual(before.cases[0]!.detections);
+    expect(before.cases[0]!.episodeTiming?.episodes.length).toBeGreaterThan(0);
+    expect(after.cases[0]!.episodeTiming).toEqual(before.cases[0]!.episodeTiming);
+    expect(after.metrics).toEqual(before.metrics);
+    expect(after.cases[0]!.inputFingerprint!.sha256).not.toBe(
+      before.cases[0]!.inputFingerprint!.sha256,
+    );
+  });
+
   it('uses point lifecycle labels for calibration before, during, and after a fault episode', () => {
     expect(expectedTemporalModelLabelAtPoint([])).toBe('nominal');
     expect(expectedTemporalModelLabelAtPoint([{ faultId: 'lag', lifecycle: 'active' }])).toBe(
@@ -108,6 +129,18 @@ describe('temporal campaign worker execution', () => {
     );
 
     expect(result.status).toBe('completed');
+    const input = generateTemporalScenario({
+      seed: 17,
+      scenarioId: 'gradual-drift',
+      sampleCount: 180,
+      cadenceMs: 1000,
+      startedAt: result.spec.createdAt,
+    });
+    expect(result.cases[0]!.inputFingerprint).toEqual({
+      schemaVersion: 'temporal-input.v1',
+      generatorSha256: temporalGenerator.sha256,
+      sha256: await sha256Hex(stableCampaignStringify(input)),
+    });
     expect(result.summary).toMatchObject({ plannedCases: 1, completedCases: 1, failedCases: 0 });
     expect(progress).toHaveLength(1);
     expect(result.cases[0]?.syntheticDurationMs).toBe(179_000);

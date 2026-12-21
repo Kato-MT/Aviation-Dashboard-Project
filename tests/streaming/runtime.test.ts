@@ -224,6 +224,32 @@ describe('bounded streaming runtime', () => {
     expect(telemetry[1]).toEqual(telemetry[0]);
   });
 
+  it('TC-STR-012 reports producer queue losses on the source that lost the delivery', () => {
+    vi.useFakeTimers();
+    const adapter = new BrowserDemoAdapter({
+      sampleIntervalMs: 10,
+      samplesPerSource: 4,
+      heartbeatEvery: 1,
+      queueCapacity: 3,
+    });
+    const dropped = new Map<string, number>();
+    adapter.subscribe((event) => {
+      if (event.type === 'message' && event.message.type === 'heartbeat') {
+        dropped.set(event.message.sourceId, event.message.droppedMessages);
+      }
+    });
+    adapter.start();
+    vi.advanceTimersByTime(20);
+    // Four deliveries enter the three-place queue per tick. Its oldest delivery
+    // belongs to alpha. The next tick's heartbeat reports that single eviction.
+    expect(Object.fromEntries(dropped)).toEqual({ 'demo-alpha': 1, 'demo-bravo': 0 });
+    adapter.stop();
+    adapter.start();
+    vi.advanceTimersByTime(10);
+    expect(Object.fromEntries(dropped)).toEqual({ 'demo-alpha': 0, 'demo-bravo': 0 });
+    adapter.stop();
+  });
+
   it('surfaces WebSocket queue pressure instead of silently dropping', async () => {
     class FakeSocket implements WebSocketLike {
       readonly readyState = 1;
@@ -282,4 +308,38 @@ describe('bounded streaming runtime', () => {
     expect(client.getQueueSnapshot().totalDropped).toBe(1);
     client.stop();
   });
+
+  it.each([0, 2])(
+    'TC-STR-014 keeps exhaustion terminal after %i retries and permits an explicit restart',
+    async (maximumAttempts) => {
+      vi.useFakeTimers();
+      const factory = vi.fn(() => {
+        throw new Error('Synthetic simulator unavailable');
+      });
+      const transitions: string[] = [];
+      const client = new ReconnectingStreamClient({
+        url: 'ws://127.0.0.1:8080',
+        queueCapacity: 2,
+        queueOverflowStrategy: 'drop-oldest',
+        drainBatchSize: 1,
+        heartbeatStaleAfterMs: 1000,
+        heartbeatDisconnectedAfterMs: 2000,
+        backoff: { initialDelayMs: 5, maximumDelayMs: 5, maximumAttempts, jitterRatio: 0 },
+        webSocketFactory: factory,
+        onMessage: () => undefined,
+        onHealth: () => transitions.push('health'),
+        onReconnectExhausted: () => transitions.push('exhausted'),
+      });
+      client.start();
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(transitions).toEqual(['exhausted']);
+      expect(factory).toHaveBeenCalledTimes(1 + maximumAttempts);
+      expect(vi.getTimerCount()).toBe(0);
+      client.start();
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(transitions).toEqual(['exhausted', 'exhausted']);
+      expect(factory).toHaveBeenCalledTimes(2 * (1 + maximumAttempts));
+      client.stop();
+    },
+  );
 });

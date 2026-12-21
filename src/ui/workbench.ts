@@ -5,11 +5,26 @@ import temporalFaultArtifactRaw from '../../models/temporal_fault_model_v2.json?
 import { legacyCsvAdapter, versionedJsonAdapter } from '../adapters';
 import {
   buildDefaultTemporalCampaignSpec,
+  continuationProblem,
+  readCampaignResultFile,
   serializeCampaignResult,
   type CampaignProgress,
   type CampaignResult,
 } from '../campaign';
 import { CampaignCancelledError, TemporalCampaignBrowserClient } from '../campaign/browserClient';
+import temporalRuntime from '../campaign/temporalRuntime.json';
+import { bindCampaignComparison } from './campaignComparison';
+import {
+  BOOKMARK_FILENAME,
+  INTERVAL_BOOKMARK_FILENAME,
+  INTERVAL_BOOKMARK_SCHEMA,
+  checkMonitorBookmark,
+  createIntervalBookmark,
+  createMonitorBookmark,
+  readMonitorBookmark,
+  type IntervalIndices,
+} from './monitorBookmark';
+import { campaignTiming } from './episodeTiming';
 import {
   APPLICATION_VERSION,
   DEFAULT_INPUT_LIMITS,
@@ -25,6 +40,7 @@ import {
   type VerificationRun,
 } from '../core';
 import { buildDiagnosticReport, exportFindingsCsv, serializeDiagnosticReport } from '../export';
+import { buildValidationSummary, VALIDATION_SUMMARY_FILENAME } from '../export/validationSummary';
 import {
   DECLARED_FAULT_SCENARIOS,
   getFaultScenario,
@@ -43,6 +59,7 @@ import {
 import {
   evaluateModelCompatibility,
   temporalFaultRegistryEntry,
+  robustCovarianceRegistryEntry,
   type ModelCompatibilityResult,
 } from '../model-registry';
 import {
@@ -65,8 +82,19 @@ import {
   type TemporalScenario,
 } from '../temporal';
 import { createVerificationRun } from '../verification';
+import { profileMeasurement } from '../core/measurement';
+import { monitorChannels, renderMonitorReading } from './monitorMeasurements';
 import { TelemetryCharts } from './charts';
-import { byId, downloadText, formatNumber, formatObserved, setText, slug } from './dom';
+import { QuarantineBrowser } from './quarantineBrowser';
+import {
+  byId,
+  downloadText,
+  formatNumber,
+  formatObserved,
+  setText,
+  slug,
+  timestampPreview,
+} from './dom';
 import { generateSyntheticDocument } from './generate';
 import {
   evaluateInvestigationComparison,
@@ -107,8 +135,10 @@ function isProfileId(value: unknown): value is string {
   return typeof value === 'string' && getDetectionProfile(value) !== undefined;
 }
 
-function sourceProfileFromJson(text: string): DetectionProfile | undefined {
+function sourceProfileFromJson(input: string | Uint8Array): DetectionProfile | undefined {
   try {
+    const text =
+      typeof input === 'string' ? input : new TextDecoder('utf-8', { fatal: true }).decode(input);
     const parsed = JSON.parse(text) as { profile?: { id?: unknown; version?: unknown } };
     if (!isProfileId(parsed.profile?.id)) return undefined;
     return getDetectionProfile(
@@ -183,6 +213,7 @@ function investigationPhaseSegments(
 
 export class WorkbenchController {
   private readonly charts = new TelemetryCharts();
+  private readonly quarantine = new QuarantineBrowser();
   private readonly investigationCharts = new InvestigationChartRenderer({
     onSeek: (sampleIndex) => this.setInvestigationIndex(sampleIndex),
   });
@@ -196,12 +227,17 @@ export class WorkbenchController {
   private candidate: CapturedRun | undefined;
   private verification: VerificationRun | undefined;
   private replayIndex = 0;
+  private bookmarkGeneration = 0;
+  private bookmarkViewRevision = 0;
   private replayTimer: ReturnType<typeof setInterval> | undefined;
+  private readonly streamDeclarations = new Map<
+    string,
+    Extract<StreamMessage, { type: 'hello' }>
+  >();
   private streamClient: ReconnectingStreamClient | undefined;
   private browserDemo: BrowserDemoAdapter | undefined;
   private browserDemoUnsubscribe: (() => void) | undefined;
   private browserHealth: StreamHealthMonitor | undefined;
-  private browserQueueDropped = 0;
   private modelArtifact = parseLearnedBaselineArtifact(learnedBaselineArtifact);
   private temporalArtifact = parseTemporalFaultModelArtifact(temporalFaultArtifact);
   private temporalArtifactSha256 = '';
@@ -213,6 +249,8 @@ export class WorkbenchController {
   private investigationBaseline: CapturedInvestigationBaseline | undefined;
   private campaignResult: CampaignResult | undefined;
   private campaignRunning = false;
+  private campaignOpenGeneration = 0;
+  private campaignSource: { name: string; sha256: string } | 'continued' | undefined;
 
   async initialize(): Promise<void> {
     try {
@@ -283,6 +321,38 @@ export class WorkbenchController {
     byId<HTMLButtonElement>('replay-start').addEventListener('click', () => this.startReplay());
     byId<HTMLButtonElement>('replay-pause').addEventListener('click', () => this.stopReplay());
     byId<HTMLButtonElement>('replay-reset').addEventListener('click', () => this.setReplayIndex(0));
+    byId('monitor-bookmark-save').addEventListener('click', () => void this.saveBookmark());
+    byId('monitor-axis').addEventListener('change', () => this.bookmarkViewRevision++);
+    byId('monitor-intervals')
+      .querySelector('summary')!
+      .addEventListener('click', () => this.bookmarkViewRevision++);
+    byId('monitor-interval-list').addEventListener('click', (event) => {
+      const button = event.target instanceof HTMLButtonElement ? event.target : undefined;
+      if (button?.hasAttribute('data-interval-comparison')) this.bookmarkViewRevision++;
+      if (button?.hasAttribute('data-interval-bookmark-save')) {
+        void this.saveBookmark({
+          startIndex: Number(button.dataset.startIndex),
+          endIndex: Number(button.dataset.endIndex),
+        });
+        return;
+      }
+      if (!button?.dataset.intervalEndpoint) return;
+      this.stopReplay();
+      this.setReplayIndex(Number(button.dataset.sampleIndex));
+      this.announce(
+        `Selected record ${this.replayIndex + 1} at the interval ${button.dataset.intervalEndpoint}.`,
+      );
+    });
+    const bookmarkFile = byId<HTMLInputElement>('monitor-bookmark-file');
+    byId('monitor-bookmark-open').addEventListener('click', () => {
+      this.bookmarkGeneration++;
+      bookmarkFile.click();
+    });
+    bookmarkFile.addEventListener('change', () => {
+      const file = bookmarkFile.files?.[0];
+      bookmarkFile.value = '';
+      if (file) void this.openBookmark(file);
+    });
     byId<HTMLInputElement>('replay-slider').addEventListener('input', (event) => {
       this.stopReplay();
       this.setReplayIndex(Number((event.currentTarget as HTMLInputElement).value));
@@ -332,6 +402,9 @@ export class WorkbenchController {
 
     byId<HTMLButtonElement>('export-findings').addEventListener('click', () =>
       this.downloadFindings(),
+    );
+    byId('export-validation-summary').addEventListener('click', () =>
+      this.downloadValidationSummary(),
     );
     byId<HTMLButtonElement>('export-run').addEventListener('click', () => this.downloadRunReport());
     byId<HTMLButtonElement>('export-verification').addEventListener('click', () =>
@@ -395,9 +468,20 @@ export class WorkbenchController {
     byId<HTMLButtonElement>('campaign-cancel').addEventListener('click', () =>
       this.cancelTemporalCampaign(),
     );
+    byId<HTMLButtonElement>('campaign-continue').addEventListener('click', () => {
+      if (this.campaignResult) void this.runTemporalCampaign(this.campaignResult);
+    });
     byId<HTMLButtonElement>('campaign-export').addEventListener('click', () =>
       this.downloadCampaign(),
     );
+    const reportFile = byId<HTMLInputElement>('campaign-report-file');
+    byId<HTMLButtonElement>('campaign-open').addEventListener('click', () => reportFile.click());
+    reportFile.addEventListener('change', () => {
+      const file = reportFile.files?.[0];
+      reportFile.value = '';
+      if (file) void this.openCampaignReport(file);
+    });
+    bindCampaignComparison();
   }
 
   private openView(view: string): void {
@@ -412,12 +496,13 @@ export class WorkbenchController {
       panel.classList.toggle('active', active);
       panel.hidden = !active;
     }
+    if (view === 'monitor') this.charts.resize();
   }
 
   private async loadIncludedBaseline(initial: boolean): Promise<void> {
     this.activeProfile = includedBaselineProfile;
     byId<HTMLSelectElement>('profile-select').value = includedBaselineProfile.id;
-    await this.loadText(baselineCsv, 'csv', 'Included 85-record synthetic baseline');
+    await this.loadSource(baselineCsv, 'csv', 'Included 85-record synthetic baseline');
     if (this.currentRun && this.currentAnalysis) {
       this.baseline = { run: this.currentRun, analysis: this.currentAnalysis };
       this.candidate = undefined;
@@ -440,7 +525,7 @@ export class WorkbenchController {
     this.activeProfile = profile;
     byId<HTMLSelectElement>('profile-select').value = profile.id;
     const generated = generateSyntheticDocument(profile);
-    await this.loadText(generated, 'generated', `${profile.label} generated run`);
+    await this.loadSource(generated, 'generated', `${profile.label} generated run`);
   }
 
   private async loadFile(file: File): Promise<void> {
@@ -453,9 +538,10 @@ export class WorkbenchController {
       return;
     }
     try {
-      const text = await file.text();
       const format: InputFormat = file.name.toLowerCase().endsWith('.json') ? 'json' : 'csv';
-      await this.loadText(text, format, file.name, true);
+      const source =
+        format === 'json' ? new Uint8Array(await file.arrayBuffer()) : await file.text();
+      await this.loadSource(source, format, file.name, true);
     } catch (error) {
       this.failLoad(
         'Upload failed',
@@ -464,8 +550,8 @@ export class WorkbenchController {
     }
   }
 
-  private async loadText(
-    text: string,
+  private async loadSource(
+    input: string | Uint8Array,
     format: InputFormat,
     label: string,
     alreadyPrepared = false,
@@ -476,17 +562,20 @@ export class WorkbenchController {
       if (format === 'csv') {
         this.activeProfile = includedBaselineProfile;
         byId<HTMLSelectElement>('profile-select').value = includedBaselineProfile.id;
-        run = await legacyCsvAdapter.parse(text, {
-          profileId: this.activeProfile.id,
-          profileVersion: this.activeProfile.version,
-        });
+        run = await legacyCsvAdapter.parse(
+          typeof input === 'string' ? input : new TextDecoder().decode(input),
+          {
+            profileId: this.activeProfile.id,
+            profileVersion: this.activeProfile.version,
+          },
+        );
       } else {
-        const declaredProfile = sourceProfileFromJson(text);
+        const declaredProfile = sourceProfileFromJson(input);
         if (declaredProfile) {
           this.activeProfile = declaredProfile;
           byId<HTMLSelectElement>('profile-select').value = declaredProfile.id;
         }
-        run = await versionedJsonAdapter.parse(text, {
+        run = await versionedJsonAdapter.parse(input, {
           profileId: this.activeProfile.id,
           profileVersion: this.activeProfile.version,
         });
@@ -494,7 +583,7 @@ export class WorkbenchController {
 
       this.currentRun = run;
       this.currentAnalysis = analyzeTelemetryRun(run, this.activeProfile);
-      this.currentSourceText = text;
+      this.currentSourceText = typeof input === 'string' ? input : undefined;
       this.currentInputFormat = format;
       this.replayIndex = 0;
       this.renderRun(label);
@@ -525,6 +614,7 @@ export class WorkbenchController {
 
   private prepareForLoad(): void {
     this.stopReplay();
+    byId('message-banner').hidden = true;
     this.currentRun = undefined;
     this.currentAnalysis = undefined;
     this.currentSourceText = undefined;
@@ -561,7 +651,7 @@ export class WorkbenchController {
     this.updateReplayControls();
     this.renderCurrentSample();
     this.renderFindings();
-    this.renderQuarantine();
+    this.quarantine.setRun(undefined);
     this.renderConfiguration();
     this.renderVerification();
     this.toggleRunActions(false);
@@ -598,22 +688,29 @@ export class WorkbenchController {
       this.setRunStatus('warning', `${analysis.findings.length} findings`);
     else this.setRunStatus('nominal', 'Nominal run');
 
-    this.charts.setRun(run.samples, analysis.findings);
+    this.charts.setRun(
+      run,
+      analysis.findings,
+      this.activeProfile,
+      !run.fatal && !!this.bookmarkFormat(),
+    );
     this.replayIndex = Math.min(this.replayIndex, Math.max(0, run.samples.length - 1));
     this.updateReplayControls();
     this.setReplayIndex(this.replayIndex);
     this.renderFindingTimeline();
     this.populateFindingFilters();
     this.renderFindings();
-    this.renderQuarantine();
+    this.quarantine.setRun(run);
     this.renderConfiguration();
     this.renderVerification();
     this.toggleRunActions(true);
   }
 
   private toggleRunActions(enabled: boolean): void {
+    setText('validation-summary-status', '');
     for (const id of [
       'export-findings',
+      'export-validation-summary',
       'export-run',
       'inject-fault',
       'capture-baseline',
@@ -643,10 +740,119 @@ export class WorkbenchController {
     byId<HTMLButtonElement>('replay-pause').disabled = !enabled;
     byId<HTMLButtonElement>('replay-reset').disabled = !enabled;
     byId<HTMLSelectElement>('replay-speed').disabled = !enabled;
+    const bookmarkable = enabled && !this.currentRun?.fatal && !!this.bookmarkFormat();
+    this.bookmarkGeneration++;
+    byId<HTMLButtonElement>('monitor-bookmark-save').disabled = !bookmarkable;
+    byId<HTMLButtonElement>('monitor-bookmark-open').disabled = !bookmarkable;
+    setText(
+      'monitor-bookmark-status',
+      bookmarkable
+        ? 'To reopen a bookmark, load the same telemetry file and profile first.'
+        : 'Load CSV or JSON telemetry with accepted observations to use a bookmark.',
+    );
     setText('replay-position', `${enabled ? this.replayIndex + 1 : 0} / ${length}`);
   }
 
-  private setReplayIndex(index: number): void {
+  private bookmarkFormat() {
+    const format = this.currentInputFormat;
+    return format === 'csv' || format === 'json' ? format : undefined;
+  }
+
+  private async saveBookmark(interval?: IntervalIndices): Promise<void> {
+    const run = this.currentRun,
+      profile = this.activeProfile,
+      format = this.bookmarkFormat();
+    if (!run || !format) return;
+    const generation = ++this.bookmarkGeneration;
+    try {
+      const bookmark = interval
+        ? await createIntervalBookmark(
+            run,
+            profile,
+            format,
+            this.replayIndex,
+            this.charts.axisMode,
+            interval,
+          )
+        : await createMonitorBookmark(run, profile, format, this.replayIndex, this.charts.axisMode);
+      if (
+        generation !== this.bookmarkGeneration ||
+        run !== this.currentRun ||
+        profile !== this.activeProfile
+      )
+        return;
+      downloadText(
+        interval ? INTERVAL_BOOKMARK_FILENAME : BOOKMARK_FILENAME,
+        JSON.stringify(bookmark, null, 2) + '\n',
+        'application/json',
+      );
+      setText(
+        'monitor-bookmark-status',
+        interval
+          ? `Interval bookmark downloaded for records ${interval.startIndex + 1} and ${interval.endIndex + 1}, with cursor at record ${bookmark.sampleIndex + 1}.`
+          : `Bookmark downloaded for observation ${bookmark.sampleIndex + 1}.`,
+      );
+    } catch (error) {
+      if (generation === this.bookmarkGeneration)
+        setText(
+          'monitor-bookmark-status',
+          error instanceof Error ? error.message : 'Bookmark could not be saved.',
+        );
+    }
+  }
+
+  private async openBookmark(file: File): Promise<void> {
+    const run = this.currentRun,
+      profile = this.activeProfile,
+      format = this.bookmarkFormat();
+    if (!run || !format) return;
+    const generation = ++this.bookmarkGeneration;
+    const viewRevision = this.bookmarkViewRevision;
+    try {
+      const bookmark = await readMonitorBookmark(file);
+      if (generation !== this.bookmarkGeneration) return;
+      await checkMonitorBookmark(bookmark, run, profile, format);
+      if (
+        generation !== this.bookmarkGeneration ||
+        run !== this.currentRun ||
+        profile !== this.activeProfile
+      )
+        return;
+      if (bookmark.schema === INTERVAL_BOOKMARK_SCHEMA) {
+        if (viewRevision !== this.bookmarkViewRevision)
+          throw new Error(
+            'Replay changed while the interval bookmark was opening. Open it again to restore the comparison.',
+          );
+        if (!this.charts.hasRankedInterval(bookmark.startIndex, bookmark.endIndex))
+          throw new Error('The bookmarked interval is outside the current ranked list.');
+      }
+      this.stopReplay();
+      this.charts.useAxis(bookmark.axis);
+      this.setReplayIndex(bookmark.sampleIndex);
+      if (bookmark.schema === INTERVAL_BOOKMARK_SCHEMA) {
+        this.charts.revealInterval(bookmark.endIndex);
+        setText(
+          'monitor-bookmark-status',
+          `Restored interval comparison for records ${bookmark.startIndex + 1} and ${bookmark.endIndex + 1}, with cursor at record ${bookmark.sampleIndex + 1}.`,
+        );
+        return;
+      }
+      setText(
+        'monitor-bookmark-status',
+        `Restored observation ${bookmark.sampleIndex + 1} in ${bookmark.axis === 'elapsed' ? 'elapsed time' : 'replay order'}.`,
+      );
+      byId('replay-slider').focus({ preventScroll: true });
+    } catch (error) {
+      if (generation === this.bookmarkGeneration)
+        setText(
+          'monitor-bookmark-status',
+          error instanceof Error ? error.message : 'Bookmark could not be opened.',
+        );
+    }
+  }
+
+  private setReplayIndex(index: number, fromPlayback = false): void {
+    if (!fromPlayback) this.bookmarkViewRevision++;
     const samples = this.currentRun?.samples ?? [];
     if (samples.length === 0) {
       this.replayIndex = 0;
@@ -669,7 +875,7 @@ export class WorkbenchController {
       if (this.replayIndex >= last) {
         this.stopReplay();
         this.announce('Replay complete.');
-      } else this.setReplayIndex(this.replayIndex + 1);
+      } else this.setReplayIndex(this.replayIndex + 1, true);
     }, interval);
     this.announce('Replay started.');
   }
@@ -681,19 +887,10 @@ export class WorkbenchController {
 
   private renderCurrentSample(sample?: TelemetrySample): void {
     const selected = sample ?? this.currentRun?.samples[this.replayIndex];
-    const altitude = selected?.measurements.altitude;
-    const speed = selected?.measurements.speed ?? selected?.measurements.airspeed;
-    const fuel = selected?.measurements.fuel;
     setText('sample-time', selected?.originalTimestamp ?? selected?.timestamp ?? 'No reading');
-    setText('reading-altitude', formatNumber(altitude, 0));
-    setText('reading-speed', formatNumber(speed, 1));
-    setText('reading-fuel', formatNumber(fuel, 1));
-    setText('chart-altitude-value', `${formatNumber(altitude, 0)} ft`);
-    setText('chart-speed-value', `${formatNumber(speed, 1)} kt`);
-    setText('chart-fuel-value', `${formatNumber(fuel, 1)} %`);
-    byId<HTMLMeterElement>('meter-altitude').value = altitude ?? 0;
-    byId<HTMLMeterElement>('meter-speed').value = speed ?? 0;
-    byId<HTMLMeterElement>('meter-fuel').value = fuel ?? 0;
+    setText('sample-source', selected ? `Source · ${selected.sourceId}` : '');
+    for (const channel of monitorChannels)
+      renderMonitorReading(selected, this.activeProfile, channel);
     const quality = byId('sample-quality');
     if (!selected) {
       quality.dataset.quality = 'unknown';
@@ -701,12 +898,23 @@ export class WorkbenchController {
       this.renderModelScore();
       return;
     }
+    const limited = Object.values(this.activeProfile.channels).some(
+      (channel) => channel.required && profileMeasurement(selected, channel).status !== 'available',
+    );
     const suspect = selected.qualityFlags.some((flag) =>
       ['suspect', 'stale', 'quarantined'].includes(flag),
     );
-    quality.dataset.quality = suspect ? 'warning' : 'good';
-    quality.textContent = suspect ? `Review: ${selected.qualityFlags.join(', ')}` : 'Valid sample';
-    this.renderModelScore(selected.measurements);
+    quality.dataset.quality = suspect || limited ? 'warning' : 'good';
+    quality.textContent = suspect
+      ? `Review: ${selected.qualityFlags.join(', ')}`
+      : limited
+        ? 'Review channels'
+        : 'Valid sample';
+    this.renderModelScore(
+      selected.measurements,
+      selected.units,
+      this.currentAnalysis?.blocked ? undefined : this.activeProfile.id,
+    );
   }
 
   private renderFindingTimeline(): void {
@@ -821,49 +1029,26 @@ export class WorkbenchController {
       ruleCell.append(code);
       const locationCell = row.insertCell();
       locationCell.textContent = `${finding.sourceId}\n${finding.timestamp ?? `row ${finding.rowNumber ?? 'unknown'}`}`;
-      row.insertCell().textContent = formatObserved(finding.observedValue);
+      row.insertCell().textContent =
+        this.currentRun?.adapterId === 'versioned-json' &&
+        finding.ruleId === 'data.timestamp.invalid'
+          ? timestampPreview(finding.observedValue)
+          : formatObserved(finding.observedValue);
       row.insertCell().textContent = finding.expectedCondition;
       row.insertCell().textContent = finding.evidence.message;
       if (finding.sampleIndex !== undefined) {
         row.tabIndex = 0;
         row.title = 'Press Enter to jump to this sample in Monitor.';
         const jump = () => {
-          this.setReplayIndex(finding.sampleIndex!);
           this.openView('monitor');
+          this.setReplayIndex(finding.sampleIndex!);
+          byId('replay-slider').focus({ preventScroll: true });
         };
         row.addEventListener('dblclick', jump);
         row.addEventListener('keydown', (event) => {
           if (event.key === 'Enter') jump();
         });
       }
-    }
-  }
-
-  private renderQuarantine(): void {
-    const container = byId('quarantine-list');
-    container.replaceChildren();
-    const rows = this.currentRun?.quarantinedRows ?? [];
-    setText('quarantine-count', rows.length);
-    if (rows.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'empty-state';
-      empty.textContent = 'No quarantined rows.';
-      container.append(empty);
-      return;
-    }
-    for (const row of rows.slice(0, 100)) {
-      const article = document.createElement('article');
-      const title = document.createElement('strong');
-      title.textContent = `Row ${row.rowNumber} | ${row.issues.map((issue) => issue.code).join(', ')}`;
-      const detail = document.createElement('p');
-      detail.textContent = row.issues.map((issue) => issue.message).join(' ');
-      article.append(title, detail);
-      container.append(article);
-    }
-    if (rows.length > 100) {
-      const note = document.createElement('p');
-      note.textContent = `${rows.length - 100} additional rows are retained in the JSON report.`;
-      container.append(note);
     }
   }
 
@@ -1161,7 +1346,25 @@ export class WorkbenchController {
       exportFindingsCsv(this.currentAnalysis.findings),
       'text/csv',
     );
-    this.announce('Findings CSV export created without uploaded source rows.');
+    this.announce('Findings CSV downloaded with observed values and finding evidence.');
+  }
+
+  private downloadValidationSummary(): void {
+    if (!this.currentRun) return;
+    try {
+      const summary = buildValidationSummary(this.currentRun);
+      downloadText(
+        VALIDATION_SUMMARY_FILENAME,
+        JSON.stringify(summary, null, 2),
+        'application/json',
+      );
+      setText('validation-summary-status', 'Validation summary downloaded.');
+    } catch {
+      setText(
+        'validation-summary-status',
+        'Could not download the validation summary. Check that the run contains supported validation issues and totals.',
+      );
+    }
   }
 
   private downloadRunReport(): void {
@@ -1176,8 +1379,8 @@ export class WorkbenchController {
     );
     this.announce(
       includeSourceData
-        ? 'Diagnostic report exported with source data by explicit selection.'
-        : 'Diagnostic report exported without source data.',
+        ? 'Diagnostic report downloaded with source records by explicit selection.'
+        : 'Diagnostic report downloaded with issue and finding values. Full source records were omitted.',
     );
   }
 
@@ -1191,7 +1394,9 @@ export class WorkbenchController {
       JSON.stringify(report, null, 2),
       'application/json',
     );
-    this.announce('Versioned verification report exported without source data.');
+    this.announce(
+      'Verification report downloaded with issue and finding values. Full source records were omitted.',
+    );
   }
 
   private renderTemporalScenarios(): void {
@@ -1810,11 +2015,13 @@ export class WorkbenchController {
     return seeds;
   }
 
-  private async runTemporalCampaign(): Promise<void> {
+  private async runTemporalCampaign(previous?: CampaignResult): Promise<void> {
     if (this.campaignRunning) return;
+    if (previous && continuationProblem(previous, temporalRuntime.sha256)) return;
+    const previousSource = this.campaignSource;
     let spec;
     try {
-      spec = buildDefaultTemporalCampaignSpec(this.campaignSeeds());
+      spec = previous?.spec ?? buildDefaultTemporalCampaignSpec(this.campaignSeeds());
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Campaign configuration is invalid.';
       setText('campaign-status', 'Configuration error');
@@ -1824,26 +2031,40 @@ export class WorkbenchController {
     }
 
     this.campaignRunning = true;
-    this.campaignResult = undefined;
+    this.campaignOpenGeneration++;
+    setText('campaign-open-status', '');
+    byId<HTMLButtonElement>('campaign-open').disabled = true;
+    byId<HTMLButtonElement>('campaign-continue').disabled = true;
+    setText('campaign-continue-status', '');
+    if (!previous) this.campaignResult = undefined;
     byId<HTMLButtonElement>('campaign-run').disabled = true;
     byId<HTMLButtonElement>('campaign-cancel').disabled = false;
     byId<HTMLButtonElement>('campaign-export').disabled = true;
     const progress = byId<HTMLProgressElement>('campaign-progress');
     progress.max = spec.profiles.length * spec.scenarios.length * spec.seeds.length;
-    progress.value = 0;
-    setText('campaign-status', 'Running in worker');
-    setText('campaign-progress-label', `0 of ${progress.max} cases complete.`);
-    this.renderCampaignSummaryMessage(
-      'Campaign running',
-      'The interface remains available while the inline worker evaluates synthetic cases.',
-    );
+    progress.value = previous?.cases.length ?? 0;
+    setText('campaign-status', previous ? 'Continuing in worker' : 'Running in worker');
+    setText('campaign-progress-label', `${progress.value} of ${progress.max} cases committed.`);
+    if (previous)
+      setText(
+        'campaign-continue-status',
+        `Continuing ${previous.summary.remainingCases} remaining cases from the saved specification.`,
+      );
+    else
+      this.renderCampaignSummaryMessage(
+        'Campaign running',
+        'The interface remains available while the inline worker evaluates synthetic cases.',
+      );
 
     try {
-      const result = await this.campaignClient.run(spec, {
-        onProgress: (update) => this.renderCampaignProgress(update),
-      });
+      const options = {
+        onProgress: (update: CampaignProgress) => this.renderCampaignProgress(update),
+      };
+      const result = previous
+        ? await this.campaignClient.continue(previous, options)
+        : await this.campaignClient.run(spec, options);
       this.campaignResult = result;
-      this.renderCampaignResult(result);
+      this.renderCampaignResult(result, previous ? 'continued' : undefined);
       byId<HTMLButtonElement>('campaign-export').disabled = false;
       this.announce(
         `Temporal campaign completed: ${result.summary.completedCases} cases and ${result.summary.failedCases} contained failures.`,
@@ -1851,10 +2072,17 @@ export class WorkbenchController {
     } catch (error) {
       if (error instanceof CampaignCancelledError) {
         this.campaignResult = error.partialResult;
-        this.renderCampaignResult(error.partialResult);
+        this.renderCampaignResult(error.partialResult, previous ? 'continued' : undefined);
         byId<HTMLButtonElement>('campaign-export').disabled = false;
         this.announce(
           `Temporal campaign cancelled after ${error.partialResult.summary.completedCases} completed cases with ${error.partialResult.summary.remainingCases} remaining. Partial evidence is available to export.`,
+        );
+      } else if (previous) {
+        this.renderCampaignResult(previous, previousSource);
+        byId<HTMLButtonElement>('campaign-export').disabled = false;
+        setText(
+          'campaign-continue-status',
+          `Could not continue. ${error instanceof Error ? error.message : 'Worker failed.'} The saved report is still available.`,
         );
       } else if (error instanceof Error && error.name === 'AbortError') {
         setText('campaign-status', 'Cancelled before start');
@@ -1873,6 +2101,7 @@ export class WorkbenchController {
       }
     } finally {
       this.campaignRunning = false;
+      byId<HTMLButtonElement>('campaign-open').disabled = false;
       byId<HTMLButtonElement>('campaign-run').disabled = false;
       byId<HTMLButtonElement>('campaign-cancel').disabled = true;
     }
@@ -1897,7 +2126,39 @@ export class WorkbenchController {
     );
   }
 
-  private renderCampaignResult(result: CampaignResult): void {
+  private async openCampaignReport(file: File): Promise<void> {
+    if (this.campaignRunning) return;
+    const generation = ++this.campaignOpenGeneration;
+    setText('campaign-open-status', `Checking ${file.name}…`);
+    try {
+      const { result, fileSha256 } = await readCampaignResultFile(file);
+      if (generation !== this.campaignOpenGeneration) return;
+      this.renderCampaignResult(result, { name: file.name, sha256: fileSha256 });
+      this.campaignResult = result;
+      byId<HTMLButtonElement>('campaign-export').disabled = false;
+      setText('campaign-open-status', `Opened ${file.name} locally.`);
+    } catch (error) {
+      if (generation !== this.campaignOpenGeneration) return;
+      const reason = error instanceof Error ? error.message : 'The file is unreadable.';
+      setText('campaign-open-status', `Could not open ${file.name}. ${reason}`);
+    }
+  }
+
+  private renderCampaignResult(
+    result: CampaignResult,
+    source?: { name: string; sha256: string } | 'continued',
+  ): void {
+    this.campaignSource = source;
+    const file = typeof source === 'object' ? source : undefined;
+    const problem = continuationProblem(result, temporalRuntime.sha256);
+    byId<HTMLButtonElement>('campaign-continue').disabled = problem !== null;
+    setText(
+      'campaign-continue-status',
+      result.status === 'cancelled'
+        ? (problem ??
+            `${result.summary.attemptedCases} committed cases will be retained. ${result.summary.remainingCases} remain.`)
+        : '',
+    );
     const { metrics, summary } = result;
     const progress = byId<HTMLProgressElement>('campaign-progress');
     progress.max = Math.max(1, summary.plannedCases);
@@ -1935,7 +2196,7 @@ export class WorkbenchController {
 
     const container = byId('campaign-summary');
     container.replaceChildren();
-    const details: readonly [string, string][] = [
+    const details: [string, string][] = [
       [
         'Outcome',
         result.status === 'cancelled'
@@ -1943,11 +2204,11 @@ export class WorkbenchController {
           : `${summary.completedCases} completed, ${summary.failedCases} contained failures, and ${summary.remainingCases} remaining cases.`,
       ],
       [
-        'Episode confusion',
+        'Legacy first-onset episode confusion',
         `${metrics.confusion.truePositives} TP, ${metrics.confusion.falsePositives} FP, ${metrics.confusion.trueNegatives} TN, ${metrics.confusion.falseNegatives} FN`,
       ],
       [
-        'F1 confidence interval',
+        'Legacy first-onset F1 confidence interval',
         metrics.bootstrap.f1.lower === null || metrics.bootstrap.f1.upper === null
           ? 'Unavailable for the completed sample'
           : `${metrics.bootstrap.f1.lower.toFixed(3)} to ${metrics.bootstrap.f1.upper.toFixed(3)} at ${(metrics.bootstrap.f1.confidenceLevel * 100).toFixed(0)}%`,
@@ -1958,9 +2219,23 @@ export class WorkbenchController {
       ],
       [
         'Replay evidence',
-        `${result.replayManifest.cases.length} cases | spec ${result.replayManifest.specSha256.slice(0, 16)}`,
+        `${result.replayManifest.cases.length} planned cases · spec SHA-256 ${result.replayManifest.specSha256}`,
+      ],
+      ['Run identity', `${result.runId} · created ${result.createdAt}`],
+      [
+        'Report source',
+        file
+          ? `Local file · ${file.name}`
+          : source === 'continued'
+            ? 'Continued in this session'
+            : 'Run in this session',
       ],
     ];
+    if (file) details.push(['File SHA-256', file.sha256]);
+    if (typeof result.spec.metadata.temporalRuntimeSha256 === 'string')
+      details.push(['Campaign runtime SHA-256', result.spec.metadata.temporalRuntimeSha256]);
+    if (result.checkpoint)
+      details.push(['Committed prefix SHA-256', result.checkpoint.contentSha256]);
     for (const [label, detail] of details) {
       const row = document.createElement('article');
       const title = document.createElement('strong');
@@ -1970,6 +2245,7 @@ export class WorkbenchController {
       row.append(title, text);
       container.append(row);
     }
+    container.append(campaignTiming(result));
   }
 
   private renderCampaignSummaryMessage(titleText: string, detailText: string): void {
@@ -2115,22 +2391,28 @@ export class WorkbenchController {
         : 'Gate failed | disabled';
   }
 
-  private renderModelScore(measurements?: Record<string, number>): void {
+  private renderModelScore(
+    measurements?: Record<string, number | null>,
+    units?: Record<string, string>,
+    profileId?: string,
+  ): void {
     const container = byId('model-contributions');
     container.replaceChildren();
-    if (
-      !measurements ||
-      this.modelArtifact.channels.some((channel) => !Number.isFinite(measurements[channel]))
-    ) {
+    if (!measurements || profileId !== robustCovarianceRegistryEntry.profile.id) {
       setText('model-score', 'N/A for this profile');
       return;
     }
+    const inputs: Record<string, number> = {};
+    for (const { channel, unit } of robustCovarianceRegistryEntry.compatibility.requiredChannels) {
+      const value = measurements[channel];
+      if (typeof value !== 'number' || !Number.isFinite(value) || units?.[channel] !== unit) {
+        setText('model-score', `Unavailable · requires ${channel} in ${unit}`);
+        return;
+      }
+      inputs[channel] = value;
+    }
     try {
-      const score = scoreLearnedBaseline(
-        this.modelArtifact,
-        measurements,
-        this.learnedModelEnabled,
-      );
+      const score = scoreLearnedBaseline(this.modelArtifact, inputs, this.learnedModelEnabled);
       const status = this.learnedModelEnabled ? 'active' : 'preview';
       setText(
         'model-score',
@@ -2179,14 +2461,12 @@ export class WorkbenchController {
       },
       heartbeatStaleAfterMs: 5_000,
       heartbeatDisconnectedAfterMs: 15_000,
+      onConnectionOpen: () => this.streamDeclarations.clear(),
+      onQueuePressure: () => this.streamDeclarations.clear(),
       onMessage: (message) => this.observeStreamMessage(message),
       onProtocolError: (errors) =>
         this.showMessage('Stream protocol error', errors.join(' '), 'warning'),
       onHealth: (health) => this.renderStreamHealth(health),
-      onQueuePressure: (dropped) => {
-        this.browserQueueDropped = dropped;
-        setText('health-dropped', dropped);
-      },
       onReconnectExhausted: () => this.setStreamState('Reconnect limit reached', 'failure'),
     });
     this.streamClient.start();
@@ -2196,7 +2476,7 @@ export class WorkbenchController {
 
   private startBrowserDemo(): void {
     this.stopStreams(false);
-    this.browserQueueDropped = 0;
+    let demoQueueDrops = 0;
     this.browserHealth = new StreamHealthMonitor({
       staleAfterMs: 2_500,
       disconnectedAfterMs: 7_500,
@@ -2212,11 +2492,13 @@ export class WorkbenchController {
       if (event.type === 'message') {
         this.browserHealth?.observe(event.message);
         this.observeStreamMessage(event.message);
-        this.renderStreamHealth(this.browserHealth?.snapshot() ?? []);
+        this.renderStreamHealth(this.browserHealth?.snapshot() ?? [], demoQueueDrops);
       } else if (event.type === 'queue-pressure') {
-        this.browserQueueDropped = event.totalDropped;
-        this.renderStreamHealth(this.browserHealth?.snapshot() ?? []);
+        this.streamDeclarations.clear();
+        demoQueueDrops = event.totalDropped;
+        this.renderStreamHealth(this.browserHealth?.snapshot() ?? [], demoQueueDrops);
       } else if (event.type === 'disconnect') {
+        this.streamDeclarations.clear();
         this.setStreamState(`Injected disconnect | retry ${event.reconnectAfterMs} ms`, 'warning');
       } else if (event.type === 'complete') {
         this.setStreamState('Demo complete', 'good');
@@ -2229,17 +2511,16 @@ export class WorkbenchController {
   }
 
   private observeStreamMessage(message: StreamMessage): void {
+    if (message.type === 'hello') this.streamDeclarations.set(message.sourceId, message);
+    if (message.type === 'end') this.streamDeclarations.delete(message.sourceId);
     if (message.type === 'telemetry') {
-      const measurements = Object.fromEntries(
-        Object.entries(message.measurements).filter(
-          (entry): entry is [string, number] => entry[1] !== null,
-        ),
-      );
-      this.renderModelScore(measurements);
+      const declaration = this.streamDeclarations.get(message.sourceId);
+      const profileId = declaration?.profileId.replace(/\.synthetic\.v1$/, '');
+      this.renderModelScore(message.measurements, declaration?.units, profileId);
     }
   }
 
-  private renderStreamHealth(health: readonly SourceHealth[]): void {
+  private renderStreamHealth(health: readonly SourceHealth[], demoQueueDrops?: number): void {
     setText('health-sources', health.length);
     setText(
       'health-messages',
@@ -2247,7 +2528,7 @@ export class WorkbenchController {
     );
     setText(
       'health-dropped',
-      this.browserQueueDropped +
+      demoQueueDrops ??
         health.reduce(
           (sum, source) => sum + source.localDroppedMessages + source.remoteDroppedMessages,
           0,
@@ -2272,6 +2553,7 @@ export class WorkbenchController {
   }
 
   private stopStreams(announce = true): void {
+    this.streamDeclarations.clear();
     this.streamClient?.stop();
     this.streamClient = undefined;
     this.browserDemoUnsubscribe?.();
@@ -2279,7 +2561,6 @@ export class WorkbenchController {
     this.browserDemo?.stop();
     this.browserDemo = undefined;
     this.browserHealth = undefined;
-    this.browserQueueDropped = 0;
     byId<HTMLButtonElement>('stream-disconnect').disabled = true;
     this.setStreamState('Disconnected', 'unknown');
     if (announce) this.announce('Streaming disconnected.');

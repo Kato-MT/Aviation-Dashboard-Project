@@ -5,6 +5,12 @@ export const CAMPAIGN_WORKER_PROTOCOL_VERSION = 'campaign-worker.v1' as const;
 export type CampaignWorkerRequest =
   | {
       protocolVersion: typeof CAMPAIGN_WORKER_PROTOCOL_VERSION;
+      type: 'campaign.continue';
+      requestId: string;
+      result: CampaignResult;
+    }
+  | {
+      protocolVersion: typeof CAMPAIGN_WORKER_PROTOCOL_VERSION;
       type: 'campaign.run';
       requestId: string;
       spec: CampaignSpec;
@@ -50,6 +56,8 @@ export function isCampaignWorkerRequest(value: unknown): value is CampaignWorker
   if (!isRecord(value) || value.protocolVersion !== CAMPAIGN_WORKER_PROTOCOL_VERSION) return false;
   if (typeof value.requestId !== 'string' || value.requestId === '') return false;
   if (value.type === 'campaign.cancel') return true;
+  if (value.type === 'campaign.continue')
+    return isRecord(value.result) && isRecord(value.result.spec);
   return value.type === 'campaign.run' && isRecord(value.spec);
 }
 

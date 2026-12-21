@@ -138,7 +138,78 @@ The validated campaign boundary caps a specification at 4 profiles, 64 scenarios
 
 The wired path passed the local browser and network-disabled offline workflow. Those results apply to the checked working tree and must not be described as protected CI, Pages, or tagged release evidence until GitHub verifies the exact commit.
 
+### Inspect episode timing
+
+Open a local campaign JSON in **Investigation → Scenario lab** and select a planned case under **Supplemental episode timing**. The selected case shows its expected episode IDs, inclusive bounds and first confirmed active and recovery observations in elapsed milliseconds. Expand **Observed events** to inspect up to 40 observations per page. Comparison shows the same evidence independently for each selected side.
+
+The legacy first-onset metric uses the first retained same-rule match at or after the declared onset, with no cutoff at recovery end. A retained observation without a timestamp may match under that contract. The supplemental measure uses the recorded generator window for each expected rule. It counts a confirmed active episode once when any timed observation matches that rule and exactly one window from onset through active end. Recovery begins strictly after active end and includes recovery end. A later recovery observation can coexist with an active hit.
+
+The denominator includes all bounded expected rule episodes in completed cases with timing, including indeterminate episodes. Unbounded expected rules, completed cases without timing, failed cases and unattempted cases have separate coverage counts. Nominal cases can supply observations while contributing zero expected episodes. Events before, between or after same-rule windows describe relative timing. No inference about the cause of these observations follows from their position.
+
+The optional per-case `campaign-episode-timing.v1` record contains bounded episodes, expected rules whose bounds are unavailable, and series of elapsed event times. The stock worker takes times from the full Investigation indication stream before first-onset deduplication. Generic evaluators supply their own observation series. Readers check recorded bounds and coverage of retained detections. An export alone cannot establish that its producer included every observation.
+
+Episode IDs are unique per case. Events are identified within a case by rule, series, time and occurrence at that time. Events that could belong to multiple episodes receive an ambiguous position. An unknown time receives no timing credit. If such evidence could change the active outcome, the episode is indeterminate unless an active observation was independently confirmed. Events with no expected rule, or a same-rule window with unavailable bounds, remain visible. The format allows 128 episodes, 128 unbounded rule IDs, 128 series and 4,096 total observed events per case within the existing 10 MiB report limit.
+
+The standalone Python history command derives the same timing coverage from the selected stored report. The detail command uses the zero-based planned case index and includes every recorded event with its position and eligible episode IDs.
+
+```sh
+python tools/analytics/temporal_campaign.py --database campaign.db ingest saved-campaign.json
+python tools/analytics/temporal_campaign.py --database campaign.db report --run-id RUN_ID
+python tools/analytics/temporal_campaign.py --database campaign.db timing --run-id RUN_ID --case-index 0
+```
+
+### Compare saved campaigns
+
+**Paired active-window detections** measures a separate endpoint from the legacy first-onset comparison. It joins unique windows on rule ID, onset, inclusive active end and inclusive recovery end within a shared case. Each determinate pair contributes once to gained, lost, active in both, or no active hit in either. Recovery-only and after-window observations do not establish an active hit. A confirmed active observation establishes a hit even if other observations have uncertain attribution. Without a confirmed active observation, any unresolved eligible observation withholds the pair.
+
+Both cases must be complete, with compatible profile, variation, seed, start instant, sampling, duration and measurement definition. Each report must identify its executor and supply matching versioned whole-input and generator digests. Known Workbench builds must support the recorded timing format and generator. Other executors need an explicit evaluator policy. An additional input commitment with a different digest or unknown conflicting encoding withholds comparison. These are checks on recorded declarations. Distinct identified evaluators can yield different results on a shared input. Conflicting events under an identical executor, policy and input withhold claims for that case.
+
+Select a case and expand a window to inspect the local episode IDs, bounds in milliseconds, each side’s first confirmed times and eligible event series. The elapsed range on the window heading runs from onset through active end. Each event has a keyboard-accessible disclosure for its exact time, raw rule ID, sensor series, duplicate occurrence and eligible episodes. Same-rule events outside all windows have separate evidence with their time relative to the mission. Late events alone cannot be attributed to a particular episode. **Input and evaluator identities** shows each report’s full-input and generator digests, clock, executor and policy.
+
+The active denominator covers only determinate paired episodes. Coverage separately lists unattempted and failed cases, completed cases without timing, unbounded rules, one-sided windows, repeated window definitions and unique pairs with withheld answers. The existing first-onset endpoint can still compare its supported relative-clock cases. A nominal-only pair has zero active-window opportunities.
+
+Under **Investigation → Scenario lab → Compare saved campaigns**, choose a baseline and a candidate, then select **Compare reports**. Each local file passes the same 10 MiB limit, structural and metric checks, and digest verification as a reopened report. A rejected replacement leaves the displayed pair available. Comparison reads recorded evidence in the current page and runs no campaign.
+
+Coverage counts the union of both replay plans. Cases join on profile ID and version, scenario, phase and seed. Matrix order and campaign-specific case IDs can differ. Drill down to see both local case IDs, variation settings, rule observations, elapsed milliseconds and any contained error. Report provenance includes the two file digests, specification digests, start instants, recorded runtimes and any saved checkpoints. These digests identify reported content. They do not attest who created it.
+
+Outcome counts require two completed attempts with consistent generator variation, sampling, declared and realized duration, expected rule/onset pairs and negative rules. An unmatched plan, unattempted case, failure, contradictory match or observation outside the case window retains its coverage and carries a reason for withholding the outcome. Each expected rule is counted once per comparable case. The summary distinguishes gains, losses, detection on both sides and misses on both sides, then counts cases with only gains, only losses, mixed changes and unchanged outcomes. Identified nominal controls have separate case and unexpected-detection counts. An arbitrary case with no expected rules contributes no positive opportunity.
+
+The [runtime identities checked for relative clocks](../src/campaign/compare.ts) generate 180 samples at 1,000 ms for the supported fixed-wing profile. Within each of these identities, equal seeds and generator settings allow comparing elapsed mission time across different absolute start instants. A discrepancy under the same deterministic executor is surfaced as a recorded difference. Other executors require matching runtime digests, start instants, sampling dimensions and a matching reported input digest for each pair. A custom producer may supply these optional specification fields.
+
+```json
+{
+  "comparisonEvidence": {
+    "evaluatorPolicy": "declared policy identifier",
+    "caseInputSha256": {
+      "<this report's full replay case ID>": "<lowercase SHA-256 of the generated input>"
+    }
+  }
+}
+```
+
+Different declared evaluator policies can share a generated input. Reports without sufficient identities retain their plans, observations and provenance for inspection. The comparison describes only the paired synthetic evidence.
+
+### Reproduce a selected case signal
+
+Choose a case in **Compare saved campaigns**, then select **Reproduce baseline signal** or **Reproduce candidate signal**. Each side is checked independently. The signal view reproduces one completed synthetic input, even when the two sides cannot be compared. Returning closes the signal view and restores the selected case.
+
+New completed Workbench cases carry `inputFingerprint` with `schemaVersion: "temporal-input.v1"`, a `generatorSha256`, and a `sha256` of the actual generated input captured before detector evaluation. The input digest covers the UTF-8 bytes of `stableCampaignStringify(TemporalScenario)`, including absolute timestamps, generator settings, all sensor measurements and nulls, quality flags, truth and fault timeline. The generator digest covers the campaign parameter mapping and its transitive local generator dependencies. The detector executor retains its separate runtime digest. Validating a report’s digests establishes consistency with its recorded claims, not authorship.
+
+The signal view checks the version, generator identity, original start instant, profile, scenario, variation, seed and sampling dimensions, then regenerates the input with the same campaign generator and compares the full input digest. A mismatch leaves the waveform hidden. The channel selector covers all nine measurements. The sample cursor shows the exact UTC timestamp, elapsed milliseconds, quality and fault state. Missing measurements remain gaps. Saved observations retain their original rule and time. An off-grid event links to the nearest sample with a separate index label.
+
+The signal view performs no detector or model evaluation. A custom evaluator can carry an independently verifiable input fingerprint for this generator. Its saved observations and reported executor are attributed to the original report. Older exports with only the executor digest or an unversioned comparison hash remain inspectable. Checkpoint continuation still requires the exact executor that created the checkpoint. Use its matching saved Workbench build to continue an older partial campaign.
+
 ## SQLite history
+
+The `ingest` command returns the run ID and a `disposition`. An `inserted` result is the first snapshot of a run. An `extended` result adds previously unattempted cases. An `unchanged` result repeats the stored report. A `stale` result contains a shorter matching prefix. Both repeat and stale imports leave the stored report and child rows intact.
+
+For a shared run ID, the importer compares the entire specification, ordered replay manifest, other fixed source fields and every overlapping case, including failures, calibration entries and detection details. Two snapshots with the same attempt count must agree on their summaries, metrics and any saved checkpoint as well. A conflict exits with code 1 and preserves the stored report. Whitespace and object key order do not affect comparisons. Array order matters. Equivalent numeric spellings such as `1`, `1.0` and `1e0` compare equally. A boolean such as `true` remains distinct from a number.
+
+The importer verifies the specification SHA-256 using the TypeScript producer’s JSON representation. For a cancelled report with a `campaign-checkpoint.v1` checkpoint, it also verifies the SHA-256 of the replay manifest and committed cases. Older reports without a checkpoint can still be imported. Their specification digest covers the specification only. A first import of an unsealed report can therefore retain internally consistent changes to case evidence.
+
+The producer uses binary64 numbers, UTF-16 key ordering, and JavaScript’s enumeration order for array-index property names. The importer rejects duplicate keys, nonfinite numbers and numeric tokens that would silently change value when converted to the producer’s shortest decimal spelling. Free-form JSON can store an unpaired UTF-16 surrogate as a JSON escape. A normalized SQLite text field, such as a detected rule ID, requires valid UTF-8 text. A rejected import preserves the previous snapshot.
+
+SQLite serializes the comparison, capacity checks, insertion of new case evidence and replacement of summary metrics in one transaction. A history report reads the selected run and its child evidence from one snapshot even when an extension commits concurrently. The Python entry point `ingest_campaign_result` returns the run ID. `ingest_campaign_snapshot` also returns the disposition. If the caller already has an open transaction, it retains control of commit or rollback.
 
 `tools/analytics/temporal_campaign.py` adds independent campaign migrations and four evidence tables:
 

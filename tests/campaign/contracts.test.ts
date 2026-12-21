@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 
 import {
   CAMPAIGN_SCHEMA_VERSION,
@@ -14,6 +15,7 @@ import {
   isCampaignWorkerRequest,
   isCampaignWorkerResponse,
   parseCampaignResult,
+  readCampaignResultFile,
   runCampaign,
   serializeCampaignResult,
   stableCampaignStringify,
@@ -93,6 +95,26 @@ describe('campaign contracts and metric edge cases', () => {
     expect(parsed).toEqual(result);
     expect(validateCampaignResultRoundTrip(result)).toEqual(result);
     await expect(verifyCampaignResultIntegrity(parsed)).resolves.toBeUndefined();
+  });
+
+  it('TC-CAM-015 reads a local export, verifies the bound spec and hashes the original UTF-8 bytes', async () => {
+    const result = await runCampaign(nominalSpec(), {
+      buildScenario: () => ({ input: null }),
+      evaluateScenario: () => ({ detections: [], calibration: [] }),
+    });
+    const payload = '\uFEFF' + serializeCampaignResult(result);
+    expect(await readCampaignResultFile(new Blob([payload]))).toEqual({
+      result,
+      fileSha256: createHash('sha256').update(payload).digest('hex'),
+    });
+    const forged = structuredClone(result);
+    forged.replayManifest.specSha256 = 'f'.repeat(64);
+    await expect(readCampaignResultFile(new Blob([JSON.stringify(forged)]))).rejects.toThrow(
+      'digest',
+    );
+    const oversized = new Blob([new Uint8Array(MAX_CAMPAIGN_RESULT_BYTES + 1)]);
+    await expect(readCampaignResultFile(oversized)).rejects.toThrow('byte limit');
+    await expect(readCampaignResultFile(new Blob([new Uint8Array([0xff])]))).rejects.toThrow();
   });
 
   it('rejects forged replay, summary, metrics, and digest evidence', async () => {

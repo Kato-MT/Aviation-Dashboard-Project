@@ -5,6 +5,10 @@ The simulator emits the same versioned `hello`, `telemetry`, `heartbeat`, and
 multiple deterministic sources and nine declared communication fault scenarios.
 All generated data is synthetic and unclassified.
 
+Each heartbeat reports how many messages its source has lost to the simulator's queue since the run began. The workbench adds these per-source losses to its own receive-queue drops. In the in-browser demo, it observes the producer queue directly.
+
+If the simulator is unavailable through every reconnection attempt, the workbench displays **Reconnect limit reached**. Start the simulator and choose **Connect local simulator** again for a fresh retry budget.
+
 Run it after project dependencies are installed:
 
 ```powershell

@@ -1,4 +1,5 @@
 import { sha256Hex } from '../core/hash';
+import { assertEpisodeTiming } from './episodeTiming';
 import { computeCampaignMetrics } from './metrics';
 import {
   CAMPAIGN_SCHEMA_VERSION,
@@ -310,6 +311,19 @@ function assertCampaignCase(value: unknown, path: string): asserts value is Camp
     throw new Error(`${path}.status is invalid.`);
   }
   requireNonnegativeFinite(value.syntheticDurationMs, `${path}.syntheticDurationMs`);
+  if ('inputFingerprint' in value) {
+    const field = value.inputFingerprint;
+    if (
+      !isRecord(field) ||
+      field.schemaVersion !== 'temporal-input.v1' ||
+      typeof field.generatorSha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(field.generatorSha256) ||
+      typeof field.sha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(field.sha256)
+    ) {
+      throw new Error(`${path}.inputFingerprint is malformed or uses an unsupported version.`);
+    }
+  }
 
   requireArray(value.expectedDetections, `${path}.expectedDetections`);
   if (value.expectedDetections.length > MAX_CAMPAIGN_RULES_PER_CASE) {
@@ -342,6 +356,16 @@ function assertCampaignCase(value: unknown, path: string): asserts value is Camp
   value.detections.forEach((entry, index) =>
     assertDetection(entry, `${path}.detections[${index}]`),
   );
+  if (value.episodeTiming !== undefined) {
+    if (value.status !== 'completed')
+      throw new Error(`${path}: failed cases cannot supply completed timing evidence.`);
+    assertEpisodeTiming(
+      value.episodeTiming,
+      value.syntheticDurationMs as number,
+      value.expectedDetections as CampaignExpectedDetection[],
+      value.detections as CampaignDetection[],
+    );
+  }
   requireArray(value.matchedDetections, `${path}.matchedDetections`);
   if (value.matchedDetections.length > MAX_CAMPAIGN_RULES_PER_CASE) {
     throw new Error(
@@ -457,6 +481,16 @@ function assertCampaignCase(value: unknown, path: string): asserts value is Camp
 
 export function assertCampaignResult(value: unknown): asserts value is CampaignResult {
   if (!isRecord(value)) throw new Error('Campaign result must be an object.');
+  if (
+    value.checkpoint !== undefined &&
+    (value.status !== 'cancelled' ||
+      !isRecord(value.checkpoint) ||
+      value.checkpoint.schemaVersion !== 'campaign-checkpoint.v1' ||
+      typeof value.checkpoint.contentSha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(value.checkpoint.contentSha256))
+  ) {
+    throw new Error('Invalid cancelled campaign checkpoint.');
+  }
   if (value.schemaVersion !== CAMPAIGN_SCHEMA_VERSION) {
     throw new Error(`Campaign result schemaVersion must be '${CAMPAIGN_SCHEMA_VERSION}'.`);
   }
@@ -612,6 +646,10 @@ export function assertCampaignResult(value: unknown): asserts value is CampaignR
 /** Verifies asynchronous cryptographic evidence after structural validation succeeds. */
 export async function verifyCampaignResultIntegrity(result: CampaignResult): Promise<void> {
   assertCampaignResult(result);
+  await verifyCampaignDigests(result);
+}
+
+async function verifyCampaignDigests(result: CampaignResult): Promise<void> {
   const specSha256 = await sha256Hex(stableCampaignStringify(result.spec));
   if (result.replayManifest.specSha256 !== specSha256) {
     throw new Error('Campaign replay manifest digest does not match the embedded spec.');
@@ -620,6 +658,42 @@ export async function verifyCampaignResultIntegrity(result: CampaignResult): Pro
   if (result.runId !== expectedRunId) {
     throw new Error('Campaign runId does not match its campaign ID and spec digest.');
   }
+  if (
+    result.checkpoint &&
+    result.checkpoint.contentSha256 !== (await campaignPrefixDigest(result))
+  ) {
+    throw new Error('Campaign checkpoint checksum does not match its committed case evidence.');
+  }
+}
+
+export function campaignPrefixDigest(result: CampaignResult): Promise<string> {
+  return sha256Hex(
+    stableCampaignStringify({ replayManifest: result.replayManifest, cases: result.cases }),
+  );
+}
+
+export function continuationProblem(result: CampaignResult, runtimeSha256: string): string | null {
+  if (result.status !== 'cancelled') return 'Only cancelled campaigns have remaining cases.';
+  if (!result.checkpoint || typeof result.spec.metadata.temporalRuntimeSha256 !== 'string')
+    return 'This report can be inspected. It lacks the runtime or checkpoint identity needed to continue.';
+  if (result.spec.metadata.temporalRuntimeSha256 !== runtimeSha256)
+    return 'This report can be inspected. Its campaign runtime differs from this Workbench.';
+  return null;
+}
+
+export function assertPreservedCampaignPrefix(previous: CampaignResult, result: CampaignResult) {
+  if (
+    result.runId !== previous.runId ||
+    stableCampaignStringify(result.spec) !== stableCampaignStringify(previous.spec) ||
+    stableCampaignStringify(result.replayManifest) !==
+      stableCampaignStringify(previous.replayManifest) ||
+    result.cases.length < previous.cases.length ||
+    stableCampaignStringify(result.cases.slice(0, previous.cases.length)) !==
+      stableCampaignStringify(previous.cases)
+  )
+    throw new Error(
+      'Continued campaign changed the saved specification, replay manifest or committed cases.',
+    );
 }
 
 export function serializeCampaignResult(result: CampaignResult): string {
@@ -651,4 +725,15 @@ export function validateCampaignResultRoundTrip(result: CampaignResult): Campaig
     throw new Error('Campaign result changed during JSON round trip.');
   }
   return parsed;
+}
+
+/** Read a local campaign export and bind its displayed file identity to the exact bytes read. */
+export async function readCampaignResultFile(file: Blob) {
+  if (file.size > MAX_CAMPAIGN_RESULT_BYTES) {
+    throw new Error(`Campaign result exceeds the ${MAX_CAMPAIGN_RESULT_BYTES}-byte limit.`);
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const result = parseCampaignResult(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  await verifyCampaignDigests(result);
+  return { result, fileSha256: await sha256Hex(bytes) };
 }

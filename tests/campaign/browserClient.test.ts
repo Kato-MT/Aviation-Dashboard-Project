@@ -6,6 +6,7 @@ import {
   type CampaignWorkerLike,
 } from '../../src/campaign/browserClient';
 import { runCampaign } from '../../src/campaign/runner';
+import { executeTemporalCampaign } from '../../src/workers/temporalCampaign.worker';
 import {
   CAMPAIGN_SCHEMA_VERSION,
   type CampaignResult,
@@ -130,6 +131,45 @@ class FakeWorker implements CampaignWorkerLike {
 }
 
 describe('temporal campaign browser client', () => {
+  it('TC-CAM-017 rejects a structurally valid terminal response that substitutes a committed case', async () => {
+    const input = spec();
+    input.seeds = [1, 2];
+    const controller = new AbortController();
+    const previous = await executeTemporalCampaign(input, controller.signal, () =>
+      controller.abort(),
+    );
+    const terminal = await executeTemporalCampaign(
+      previous.spec,
+      new AbortController().signal,
+      undefined,
+      previous,
+    );
+    terminal.cases[0]!.error!.message = 'different contained failure';
+    const worker = new FakeWorker();
+    const client = new TemporalCampaignBrowserClient(() => worker);
+    const first = client.continue(previous, { requestId: 'continue' });
+    expect(worker.messages[0]).toMatchObject({ type: 'campaign.continue', result: previous });
+    worker.emitMessage({
+      protocolVersion: CAMPAIGN_WORKER_PROTOCOL_VERSION,
+      type: 'campaign.result',
+      requestId: 'continue',
+      result: terminal,
+    });
+    await expect(first).rejects.toThrow('changed');
+    const second = client.continue(previous, { requestId: 'cancel-again' });
+    const missingCheckpoint = structuredClone(previous);
+    delete missingCheckpoint.checkpoint;
+    worker.emitMessage({
+      protocolVersion: CAMPAIGN_WORKER_PROTOCOL_VERSION,
+      type: 'campaign.cancelled',
+      requestId: 'cancel-again',
+      completedCases: 0,
+      result: missingCheckpoint,
+    });
+    await expect(second).rejects.toThrow('unusable checkpoint');
+    await expect(client.continue(terminal)).rejects.toThrow('Only cancelled');
+    client.terminate();
+  });
   it('validates and resolves progress and result responses', async () => {
     const worker = new FakeWorker();
     const client = new TemporalCampaignBrowserClient(() => worker);

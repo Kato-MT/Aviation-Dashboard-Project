@@ -1,5 +1,5 @@
 import { utf8ByteLength, validateUploadLimits } from '../core/limits';
-import { parseIsoTimestamp } from '../core/time';
+import { inspectTelemetryTimestamp } from '../core/time';
 import type {
   AdapterParseOptions,
   QualityFlag,
@@ -21,7 +21,7 @@ const QUALITY_FLAGS: readonly QualityFlag[] = [
   'quarantined',
 ];
 
-export type VersionedJsonInput = string | Record<string, unknown>;
+export type VersionedJsonInput = string | Uint8Array | Record<string, unknown>;
 
 function fatalIssue(
   code: ValidationIssue['code'],
@@ -34,13 +34,17 @@ function fatalIssue(
 
 export class VersionedJsonAdapter implements TelemetryAdapter<VersionedJsonInput> {
   readonly id = 'versioned-json';
-  readonly version = '2.0.0';
+  readonly version = '2.1.0';
   readonly supportedSchemaVersions = [TELEMETRY_SCHEMA_VERSION] as const;
 
   canHandle(input: VersionedJsonInput): boolean {
-    if (typeof input === 'string') {
+    if (typeof input === 'string' || input instanceof Uint8Array) {
       try {
-        const parsed = JSON.parse(input) as unknown;
+        const parsed = JSON.parse(
+          typeof input === 'string'
+            ? input
+            : new TextDecoder('utf-8', { fatal: true }).decode(input),
+        ) as unknown;
         return isRecord(parsed) && 'schemaVersion' in parsed;
       } catch {
         return false;
@@ -51,33 +55,50 @@ export class VersionedJsonAdapter implements TelemetryAdapter<VersionedJsonInput
 
   async parse(input: VersionedJsonInput, options: AdapterParseOptions = {}) {
     let document: unknown;
-    let rawInput: string;
+    let rawInput: string | Uint8Array;
     const validationIssues: ValidationIssue[] = [];
     const quarantinedRows: QuarantinedRow[] = [];
     const samples: TelemetrySample[] = [];
     const sources: TelemetrySource[] = [];
 
-    if (typeof input === 'string') {
+    if (typeof input === 'string' || input instanceof Uint8Array) {
       rawInput = input;
-      try {
-        document = JSON.parse(input) as unknown;
-      } catch (error) {
-        document = undefined;
-        validationIssues.push(
-          fatalIssue(
-            'SCHEMA_MISMATCH',
-            `JSON could not be parsed: ${error instanceof Error ? error.message : 'unknown parse error'}`,
-            undefined,
-            'valid JSON encoded as telemetry.v1',
-          ),
-        );
+      let text: string | undefined;
+      if (typeof input === 'string') text = input;
+      else {
+        try {
+          text = new TextDecoder('utf-8', { fatal: true }).decode(input);
+        } catch {
+          validationIssues.push(
+            fatalIssue(
+              'SCHEMA_MISMATCH',
+              'JSON file contains invalid UTF-8. Save it as UTF-8 and reopen the file.',
+            ),
+          );
+        }
+      }
+      if (text !== undefined) {
+        try {
+          document = JSON.parse(text) as unknown;
+        } catch (error) {
+          document = undefined;
+          validationIssues.push(
+            fatalIssue(
+              'SCHEMA_MISMATCH',
+              `JSON could not be parsed: ${error instanceof Error ? error.message : 'unknown parse error'}`,
+              undefined,
+              'valid JSON encoded as telemetry.v1',
+            ),
+          );
+        }
       }
     } else {
       document = input;
       rawInput = stableStringify(input);
     }
 
-    const inputBytes = utf8ByteLength(rawInput);
+    const inputBytes =
+      typeof rawInput === 'string' ? utf8ByteLength(rawInput) : rawInput.byteLength;
     const root = isRecord(document) ? document : undefined;
     if (!root) {
       if (validationIssues.length === 0) {
@@ -206,18 +227,18 @@ export class VersionedJsonAdapter implements TelemetryAdapter<VersionedJsonInput
           });
         }
 
-        const parsedTimestamp =
-          typeof rawSample.timestamp === 'string' ? parseIsoTimestamp(rawSample.timestamp) : null;
-        if (!parsedTimestamp) {
+        const parsedTimestamp = inspectTelemetryTimestamp(rawSample.timestamp);
+        if ('error' in parsedTimestamp) {
           rowIssues.push({
             code: 'INVALID_TIMESTAMP',
             disposition: 'recoverable',
-            message: 'JSON sample timestamp must be a valid ISO-8601 timestamp.',
+            message: parsedTimestamp.error,
             rowNumber,
             sourceId: sourceId || undefined,
             channel: 'timestamp',
             observedValue: rawSample.timestamp,
-            expectedCondition: 'a valid ISO-8601 timestamp',
+            expectedCondition:
+              'a valid Gregorian date and clock with Z or an explicit ±HH:MM offset',
           });
         }
 
@@ -328,7 +349,7 @@ export class VersionedJsonAdapter implements TelemetryAdapter<VersionedJsonInput
           }
         }
 
-        if (rowIssues.length > 0 || !source || !parsedTimestamp || !rawMeasurements) {
+        if (rowIssues.length > 0 || !source || 'error' in parsedTimestamp || !rawMeasurements) {
           validationIssues.push(...rowIssues);
           quarantinedRows.push({
             rowNumber,

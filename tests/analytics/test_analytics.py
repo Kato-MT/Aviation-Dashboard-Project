@@ -191,6 +191,27 @@ class AnalyticsTests(unittest.TestCase):
             {"ok": True, "integrity": ["ok"], "foreignKeyViolations": []},
         )
 
+    def test_tc_db_005_aggregates_adapter_quarantine_rates(self) -> None:
+        for run_id, adapter, accepted, quarantined in (
+            ("csv-small", "legacy-csv", 1, 1),
+            ("csv-large", "legacy-csv", 8, 0),
+            ("json-empty", "versioned-json", 0, 0),
+        ):
+            ingest_verification_report(
+                self.connection,
+                {
+                    "runId": run_id,
+                    "adapter": adapter,
+                    "recordCounts": {"accepted": accepted, "quarantined": quarantined},
+                },
+            )
+
+        results = run_analytical_queries(self.connection)["adapter_data_quality"]
+        self.assertEqual(
+            {row["adapter"]: row["quarantine_rate"] for row in results},
+            {"legacy-csv": 0.1, "versioned-json": None},
+        )
+
     def test_fourteen_named_queries_execute_and_render(self) -> None:
         queries = load_named_queries(DEFAULT_QUERIES)
         self.assertGreaterEqual(len(queries), 14)

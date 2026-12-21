@@ -48,7 +48,7 @@ Every completed analysis records:
 - temporal scenario, seed, phase transitions, fault lifecycle, sensor-fusion residuals, uncertainty, and detector agreement when an investigation runs;
 - campaign specification hash, case matrix, completion and failure counts, expected/missing/unexpected comparisons, grouped metrics, calibration, abstention, and bootstrap configuration when a campaign runs.
 
-Source data is excluded from normal evidence exports.
+Diagnostic and verification reports preserve provenance, validation messages and observed finding values. Findings CSV includes source identifiers and finding evidence. Full source records in a diagnostic report require the Configuration checkbox. Diagnostics also offers a validation summary with only counts, issue codes and row locations.
 
 ## Change control
 

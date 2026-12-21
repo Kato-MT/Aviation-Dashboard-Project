@@ -1,5 +1,7 @@
+import { PROFILE_MEASUREMENT_POLICY, profileMeasurement, quarantineBreaks } from './measurement';
 import type {
   AnalysisResult,
+  ChannelDefinition,
   ComparisonOperator,
   DetectionProfile,
   DetectionRule,
@@ -158,15 +160,21 @@ function findingForRule(
   });
 }
 
-function dataIntegrityFindings(run: TelemetryRun, profile: DetectionProfile): Finding[] {
-  const findings: Finding[] = [];
-
+function appendDataIntegrityFindings(
+  run: TelemetryRun,
+  profile: DetectionProfile,
+  findings: Finding[],
+): void {
   for (const sample of run.samples) {
     for (const channel of Object.values(profile.channels)) {
-      if (!channel.required) continue;
-      const value = sample.measurements[channel.channel];
+      const measurement = profileMeasurement(sample, channel);
+      if (measurement.status === 'available') continue;
+      const value = Object.hasOwn(sample.measurements, channel.channel)
+        ? sample.measurements[channel.channel]
+        : undefined;
 
-      if (value === undefined || value === null) {
+      if (measurement.status === 'missing') {
+        if (!channel.required) continue;
         const issue: ValidationIssue = {
           code: 'MISSING_VALUE',
           disposition: 'recoverable',
@@ -213,8 +221,10 @@ function dataIntegrityFindings(run: TelemetryRun, profile: DetectionProfile): Fi
         findings.push(issueToFinding(issue, run));
       }
 
-      const unit = sample.units[channel.channel];
-      if (!unit) {
+      const unit = Object.hasOwn(sample.units, channel.channel)
+        ? sample.units[channel.channel]
+        : undefined;
+      if (typeof unit !== 'string' || unit.trim() === '') {
         const issue: ValidationIssue = {
           code: 'MISSING_UNIT',
           disposition: 'recoverable',
@@ -250,12 +260,13 @@ function dataIntegrityFindings(run: TelemetryRun, profile: DetectionProfile): Fi
       }
     }
   }
-
-  return findings;
 }
 
-function timeAndSequenceFindings(samples: TelemetrySample[], profile: DetectionProfile): Finding[] {
-  const findings: Finding[] = [];
+function appendTimeAndSequenceFindings(
+  samples: TelemetrySample[],
+  profile: DetectionProfile,
+  findings: Finding[],
+): void {
   const sequenceExpected =
     profile.sequencePolicy === 'required' ||
     samples.some((sample) => sample.sequence !== undefined);
@@ -440,18 +451,34 @@ function timeAndSequenceFindings(samples: TelemetrySample[], profile: DetectionP
       }
     }
   }
-
-  return findings;
 }
 
-function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Finding[] {
-  if (!rule.enabled) return [];
-  const findings: Finding[] = [];
+/** A missing or incompatible observation breaks only this source and channel's numeric history. */
+function* comparableSegments(
+  samples: TelemetrySample[],
+  channel: ChannelDefinition,
+  breaks: ReadonlySet<number>,
+): Generator<TelemetrySample[]> {
+  let start = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const sample = samples[i]!;
+    const available = profileMeasurement(sample, channel).status === 'available';
+    if (available && !breaks.has(sample.sampleIndex)) continue;
+    if (i > start) yield samples.slice(start, i);
+    start = available ? i : i + 1;
+  }
+  if (start < samples.length) yield start === 0 ? samples : samples.slice(start);
+}
 
+function appendNumericRuleFindings(
+  rule: DetectionRule,
+  samples: TelemetrySample[],
+  unit: string,
+  findings: Finding[],
+): void {
   if (rule.kind === 'threshold' || rule.kind === 'range') {
     for (const sample of samples) {
-      const value = sample.measurements[rule.channel];
-      if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+      const value = sample.measurements[rule.channel]!;
 
       if (rule.kind === 'threshold' && compare(value, rule.operator, rule.threshold)) {
         findings.push(
@@ -459,7 +486,7 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
             rule,
             sample,
             value,
-            `${rule.channel} ${operatorText(rule.operator)} ${rule.threshold} ${sample.units[rule.channel] ?? 'units'}`,
+            `${rule.channel} ${operatorText(rule.operator)} ${rule.threshold} ${unit}`,
             {
               message: `${rule.channel} value ${value} triggered ${rule.operator} ${rule.threshold}.`,
               currentValue: value,
@@ -477,7 +504,7 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
             rule,
             sample,
             value,
-            `${rule.minimum} <= ${rule.channel} <= ${rule.maximum} ${sample.units[rule.channel] ?? 'units'}`,
+            `${rule.minimum} <= ${rule.channel} <= ${rule.maximum} ${unit}`,
             {
               message: `${rule.channel} value ${value} is outside the configured inclusive range.`,
               currentValue: value,
@@ -489,7 +516,7 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
         );
       }
     }
-    return findings;
+    return;
   }
 
   if (rule.kind === 'frozen') {
@@ -498,13 +525,9 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
     for (let index = 1; index < samples.length; index += 1) {
       const current = samples[index]!;
       const previous = samples[index - 1]!;
-      const currentValue = current.measurements[rule.channel];
-      const previousValue = previous.measurements[rule.channel];
+      const currentValue = current.measurements[rule.channel]!;
+      const previousValue = previous.measurements[rule.channel]!;
       const continuous =
-        typeof currentValue === 'number' &&
-        typeof previousValue === 'number' &&
-        Number.isFinite(currentValue) &&
-        Number.isFinite(previousValue) &&
         Math.abs(currentValue - previousValue) <= rule.tolerance &&
         current.timestampMs > previous.timestampMs;
 
@@ -534,7 +557,7 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
         reported = true;
       }
     }
-    return findings;
+    return;
   }
 
   if (rule.kind === 'window-decrease') {
@@ -555,15 +578,8 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
       }
 
       if (!nearest || nearestDistance > rule.toleranceMs) continue;
-      const previousValue = nearest.measurements[rule.channel];
-      const currentValue = current.measurements[rule.channel];
-      if (
-        typeof previousValue !== 'number' ||
-        typeof currentValue !== 'number' ||
-        !Number.isFinite(previousValue) ||
-        !Number.isFinite(currentValue)
-      )
-        continue;
+      const previousValue = nearest.measurements[rule.channel]!;
+      const currentValue = current.measurements[rule.channel]!;
       const decrease = previousValue - currentValue;
       if (decrease > rule.maximumDecrease) {
         findings.push(
@@ -571,7 +587,7 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
             rule,
             current,
             decrease,
-            `${rule.channel} decrease <= ${rule.maximumDecrease} ${current.units[rule.channel] ?? 'units'} in ${rule.windowMs} ms`,
+            `${rule.channel} decrease <= ${rule.maximumDecrease} ${unit} in ${rule.windowMs} ms`,
             {
               message: `${rule.channel} decreased by ${decrease} within the configured time window.`,
               previousValue,
@@ -583,7 +599,7 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
         );
       }
     }
-    return findings;
+    return;
   }
 
   for (let index = 1; index < samples.length; index += 1) {
@@ -591,15 +607,8 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
     const previous = samples[index - 1]!;
     const elapsedMs = current.timestampMs - previous.timestampMs;
     if (elapsedMs <= 0) continue;
-    const currentValue = current.measurements[rule.channel];
-    const previousValue = previous.measurements[rule.channel];
-    if (
-      typeof currentValue !== 'number' ||
-      typeof previousValue !== 'number' ||
-      !Number.isFinite(currentValue) ||
-      !Number.isFinite(previousValue)
-    )
-      continue;
+    const currentValue = current.measurements[rule.channel]!;
+    const previousValue = previous.measurements[rule.channel]!;
     const elapsedSeconds = elapsedMs / 1_000;
 
     if (rule.kind === 'rate') {
@@ -610,7 +619,7 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
             rule,
             current,
             rate,
-            `absolute rate <= ${rule.maximumAbsoluteRate} ${current.units[rule.channel] ?? 'units'}/s`,
+            `absolute rate <= ${rule.maximumAbsoluteRate} ${unit}/s`,
             {
               message: `${rule.channel} changed at ${rate} units per second.`,
               previousValue,
@@ -630,7 +639,7 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
             rule,
             current,
             decreaseRate,
-            `decrease rate <= ${rule.maximumDecreaseRate} ${current.units[rule.channel] ?? 'units'}/s`,
+            `decrease rate <= ${rule.maximumDecreaseRate} ${unit}/s`,
             {
               message: `${rule.channel} decreased at ${decreaseRate} units per second.`,
               previousValue,
@@ -644,15 +653,13 @@ function simpleRuleFindings(rule: DetectionRule, samples: TelemetrySample[]): Fi
       }
     }
   }
-
-  return findings;
 }
 
 export function analyzeTelemetryRun(
   run: TelemetryRun,
   profile: DetectionProfile,
   options: AnalysisOptions = {},
-): AnalysisResult {
+): AnalysisResult & { measurementPolicy: typeof PROFILE_MEASUREMENT_POLICY } {
   const findings = run.validationIssues.map((issue) => issueToFinding(issue, run));
 
   const profileMismatch =
@@ -683,7 +690,8 @@ export function analyzeTelemetryRun(
   const blocked = run.fatal || profileMismatch;
 
   if (!blocked) {
-    findings.push(...dataIntegrityFindings(run, profile));
+    appendDataIntegrityFindings(run, profile, findings);
+    const breaks = quarantineBreaks(run);
     const samplesBySource = new Map<string, TelemetrySample[]>();
     for (const sample of run.samples) {
       const group = samplesBySource.get(sample.sourceId) ?? [];
@@ -691,9 +699,18 @@ export function analyzeTelemetryRun(
       samplesBySource.set(sample.sourceId, group);
     }
 
-    for (const samples of samplesBySource.values()) {
-      findings.push(...timeAndSequenceFindings(samples, profile));
-      for (const rule of profile.rules) findings.push(...simpleRuleFindings(rule, samples));
+    for (const samples of samplesBySource.values())
+      appendTimeAndSequenceFindings(samples, profile, findings);
+    for (const [key, channel] of Object.entries(profile.channels)) {
+      if (key !== channel.channel) continue;
+      const rules = profile.rules.filter((rule) => rule.enabled && rule.channel === key);
+      if (!rules.length) continue;
+      for (const samples of samplesBySource.values()) {
+        for (const segment of comparableSegments(samples, channel, breaks)) {
+          for (const rule of rules)
+            appendNumericRuleFindings(rule, segment, channel.unit, findings);
+        }
+      }
     }
   }
 
@@ -714,6 +731,7 @@ export function analyzeTelemetryRun(
     runId: run.runId,
     profileId: profile.id,
     profileVersion: profile.version,
+    measurementPolicy: PROFILE_MEASUREMENT_POLICY,
     blocked,
     findings,
     findingCounts,
