@@ -78,3 +78,38 @@ it('reports bad frames and delivers the next valid heartbeat without phantom sou
   ]);
   client.stop();
 });
+
+it('charges local overflow to the rejected source and preserves upstream drop counts', async () => {
+  const onQueuePressure = vi.fn();
+  const { socket, client, onMessage, onHealth } = receiver({
+    queueCapacity: 1,
+    queueOverflowStrategy: 'drop-newest',
+    onQueuePressure,
+  });
+  client.start();
+  const upstream = { ...heartbeat('alpha', 0), droppedMessages: 3, queueDepth: 5 };
+  socket.receive(JSON.stringify(upstream));
+  socket.receive(JSON.stringify(heartbeat('bravo', 0)));
+  socket.receive(JSON.stringify(heartbeat('bravo', 1)));
+  await vi.advanceTimersByTimeAsync(0);
+  const next = heartbeat('bravo', 2);
+  socket.receive(JSON.stringify(next));
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(onQueuePressure.mock.calls).toEqual([[1], [2]]);
+  expect(onMessage.mock.calls).toEqual([[upstream], [next]]);
+  const health = onHealth.mock.lastCall?.[0];
+  expect(health?.find((source) => source.sourceId === 'alpha')).toMatchObject({
+    localDroppedMessages: 0,
+    remoteDroppedMessages: 3,
+    remoteQueueDepth: 5,
+    status: 'degraded',
+  });
+  expect(health?.find((source) => source.sourceId === 'bravo')).toMatchObject({
+    localDroppedMessages: 2,
+    remoteDroppedMessages: 0,
+    receivedMessages: 1,
+    status: 'degraded',
+  });
+  client.stop();
+});
