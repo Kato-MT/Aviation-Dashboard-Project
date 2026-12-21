@@ -71,3 +71,23 @@ class IntegrationEvidenceTests(unittest.TestCase):
         self.assertEqual(result["selectedWindowMetrics"]["falseNegatives"], 1)
         # Sensor lag has F1 of 1/2, oscillation has 2/3 and the other eight are perfect.
         self.assertAlmostEqual(result["classificationMacroF1"], (0.5 + 2 / 3 + 8) / 10)
+
+    def test_bootstrap_keeps_each_missions_fault_windows_together(self) -> None:
+        # One mission detects every fault and the other misses all of them.
+        # Drawing two missions with replacement should expose both extremes.
+        examples = []
+        predictions = []
+        for label in integration.LABELS:
+            for seed in (101, 202):
+                examples.append({"seed": seed, "label": label})
+                predicted = label if seed == 101 else "nominal"
+                predictions.append({
+                    "predictedLabel": predicted,
+                    "anomalous": predicted != "nominal",
+                    "abstained": False,
+                })
+
+        result = integration._selected_window_bootstrap(examples, predictions)
+        for metric in ("recall", "classificationMacroF1", "minimumPerFaultClassificationRecall"):
+            with self.subTest(metric=metric):
+                self.assertEqual(result["intervals"][metric], {"lower95": 0.0, "upper95": 1.0})
