@@ -62,3 +62,30 @@ it('quarantines a blank unit but analyzes a mismatched unit without changing lat
     { ruleId: 'profile.unit.mismatch', rowNumber: 2, channel: 'speed', observedValue: 'm/s' },
   ]);
 });
+
+it('checks the declared sample count before filtering malformed entries', async () => {
+  const rows = [sample(0), null, sample(1)];
+  const exact = await parse(rows, 3);
+  expect(exact.provenance).toMatchObject({
+    totalRows: 3,
+    acceptedRecords: 2,
+    quarantinedRecords: 1,
+  });
+  expect(analyzeTelemetryRun(exact, includedBaselineProfile)).toMatchObject({
+    blocked: false,
+    analyzedRecords: 2,
+    findings: [{ ruleId: 'schema.document.mismatch', rowNumber: 2 }],
+  });
+
+  const over = await parse(rows, 2);
+  expect(over.provenance).toMatchObject({
+    totalRows: 3,
+    acceptedRecords: 0,
+    quarantinedRecords: 0,
+  });
+  expect(analyzeTelemetryRun(over, includedBaselineProfile)).toMatchObject({
+    blocked: true,
+    analyzedRecords: 0,
+    findings: [{ ruleId: 'schema.input.sample-limit', observedValue: 3 }],
+  });
+});
