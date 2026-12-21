@@ -45,7 +45,7 @@ The v2.2 catalog also labels release-required cases as `Linked` or `Pending`. `L
 | v2.2 temporal v2 integrated advisory | FDW-TML-001..009                   | TC-TML-016..021                                    | `tests/ml`, `tools/ml`, `models`, Investigation |
 | v2.2 campaign core and worker        | FDW-CAM-001..007, 009              | TC-CAM-001..012, 014                               | `tests/campaign`, `src/workers`                 |
 | v2.2 campaign browser UI             | FDW-CAM-008                        | TC-CAM-012..013, TC-TACC-001..003                  | browser and accessibility evidence              |
-| v2.2 campaign history                | FDW-TDB-001..006                   | TC-TDB-001..006                                    | `tests/analytics`, `tools/analytics`            |
+| v2.2 campaign history                | FDW-TDB-001..007                   | TC-TDB-001..007                                    | `tests/analytics`, `tools/analytics`            |
 | v2.2 data boundary                   | FDW-BND-001..003                   | TC-BND-001..004, TC-INV-006, 014                   | temporal, investigation, campaign, browser      |
 | v2.2 accessibility                   | FDW-SEC-010..011                   | TC-INV-013, TC-TACC-001..003                       | `tests/accessibility`, `tests/browser`          |
 | v2.2 offline browser assurance       | FDW-CM-011..012                    | TC-TOFF-001..003                                   | browser and Vite build evidence                 |

@@ -4,6 +4,10 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+### Added
+
+- Find campaign run IDs and summary counts with `list-runs`. Filter by campaign or outcome before opening a [stored report](analytics/README.md#find-a-stored-campaign-run).
+
 ### Changed
 
 - Check traceability first and share one type check across both builds. Reuse validation outputs within each job.
@@ -11,6 +15,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ### Fixed
 
+- Return a failing exit code when campaign integrity checks find SQLite errors or orphaned evidence.
 - Cancel delayed and held browser demo messages on Stop, including after the last sample is generated.
 - Reject simulator ports above 65535 before starting the WebSocket server.
 - Reject unsupported model evaluation files and invalid scores before they can enter verification history.

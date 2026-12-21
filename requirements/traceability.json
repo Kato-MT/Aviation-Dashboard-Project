@@ -545,9 +545,18 @@
         "FDW-TDB-003",
         "FDW-TDB-004",
         "FDW-TDB-005",
-        "FDW-TDB-006"
+        "FDW-TDB-006",
+        "FDW-TDB-007"
       ],
-      "tests": ["TC-TDB-001", "TC-TDB-002", "TC-TDB-003", "TC-TDB-004", "TC-TDB-005", "TC-TDB-006"],
+      "tests": [
+        "TC-TDB-001",
+        "TC-TDB-002",
+        "TC-TDB-003",
+        "TC-TDB-004",
+        "TC-TDB-005",
+        "TC-TDB-006",
+        "TC-TDB-007"
+      ],
       "evidencePaths": ["tests/analytics", "tools/analytics"]
     },
     {

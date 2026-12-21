@@ -50,3 +50,35 @@ scaling, model quality, failed requirements, injected-fault coverage, adapter
 data quality, quarantine trends, severity, slow benchmarks, and verification
 outcomes. The generated `analytics/history.db` file is local evidence and is not
 committed.
+
+## Find a stored campaign run
+
+Campaign history uses a separate database from the verification reports above.
+Run these commands from the repository root with an existing campaign history.
+Set `$db` to the path used for the original campaign import.
+
+```powershell
+$tool = 'tools/analytics/temporal_campaign.py'
+$db = 'analytics/campaign-history.db'
+if (-not (Test-Path -LiteralPath $db)) { throw 'Check the campaign database path' }
+python $tool --database $db integrity
+if ($LASTEXITCODE -ne 0) { throw 'Inspect the integrity results before continuing' }
+$history = python $tool --database $db list-runs --limit 10 | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Could not list campaign runs' }
+$history.runs | Format-Table campaign_run_id, status, completed_cases, remaining_cases
+if ($history.runs.Count -gt 0) {
+    $id = $history.runs[0].campaign_run_id
+    python $tool --database $db report --run-id $id
+}
+```
+
+The integrity command returns exit code 1 if SQLite or foreign key checks fail.
+The listing defaults to 20 runs and accepts limits from 1 to 100. Runs sort by
+creation timestamp and then run ID, both descending. Reimporting an older run
+doesn't move it to the top. An empty `runs` array means no runs matched.
+
+To investigate unfinished work, pass `--status cancelled` or
+`--status completed-with-errors` to `list-runs`. Use `--status completed` for
+successful runs. Combine a status filter with `--campaign-id` and an exact ID
+to narrow the search before the limit applies. Only summary fields are listed.
+The full campaign stays in SQLite.
