@@ -29,3 +29,23 @@ class BaselineComparisonTests(unittest.TestCase):
         recall = temporal._fault_recall(episodes, outcomes)["gain-error"]
         self.assertEqual(recall["episodes"], 3)
         self.assertEqual(recall["detectionRecall"], 0.5)
+
+    def test_one_dropout_invalidates_only_residuals_that_depend_on_it(self) -> None:
+        base = temporal.generate_window(1101, "nominal", "training")
+        window = list(base.window)
+        window[5] = {**window[5], "airspeed": None}
+        dropout = replace(base, window=tuple(window), onset=5)
+        for fit, affected in (
+            (temporal._fit_persistence_prediction_baseline, 2),
+            (temporal._fit_linear_prediction_baseline, 3),
+        ):
+            with self.subTest(baseline=fit.__name__):
+                model = fit([base], [base])
+                score, excluded = model["score"](dropout, True)
+                self.assertEqual(excluded, affected)
+                self.assertIsNotNone(score)
+                recovered = replace(dropout, onset=5 + affected)
+                self.assertEqual(
+                    model["score"](recovered, True),
+                    model["score"](replace(base, onset=recovered.onset), True),
+                )
