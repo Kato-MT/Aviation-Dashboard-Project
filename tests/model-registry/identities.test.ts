@@ -104,3 +104,25 @@ it.each(modelRegistry.entries)(
     expect(report.evaluation).toEqual(artifact.evaluation);
   },
 );
+
+it.each(modelRegistry.entries)(
+  'checks split seed summaries for $registryEntryId@$modelVersion',
+  async ({ evidence }) => {
+    const root = fileURLToPath(new URL('../..', import.meta.url));
+    for (const reference of [evidence.training, evidence.calibration, evidence.evaluation]) {
+      const document = JSON.parse(await readFile(`${root}/${reference.path}`, 'utf8'));
+      const seeds = resolveJsonPointer(document, `${reference.jsonPointer}/seeds`);
+      if (!Array.isArray(seeds) || !seeds.length)
+        throw new Error(`Missing seeds in ${reference.path}`);
+
+      const range = /^(\d+) through (\d+)$/.exec(reference.seedSummary);
+      if (range) {
+        const start = Number(range[1]);
+        expect(seeds).toHaveLength(Number(range[2]) - start + 1);
+        expect(seeds).toEqual(seeds.map((_, index) => start + index));
+      } else {
+        expect(seeds.join(', ')).toBe(reference.seedSummary);
+      }
+    }
+  },
+);
