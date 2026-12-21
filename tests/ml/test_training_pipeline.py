@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.ml.train_model import (
     MAXIMUM_FALSE_POSITIVE_RATE,
@@ -46,6 +47,17 @@ class LearnedBaselinePipelineTests(unittest.TestCase):
         self.assertEqual(sum(point.is_fault for point in points), 10)
         self.assertTrue(all(point.fault_type for point in points if point.is_fault))
         self.assertTrue(all(point.fault_type is None for point in points if not point.is_fault))
+
+    def test_tc_ml_002_records_disjoint_evaluation_seeds(self) -> None:
+        with patch("tools.ml.train_model.inject_labeled_faults", wraps=inject_labeled_faults) as inject:
+            artifact = train_model(150, 100)
+
+        labeled_seeds = [call.args[0] for call in inject.call_args_list]
+        self.assertTrue(labeled_seeds)
+        self.assertEqual(labeled_seeds, artifact["evaluation"]["seeds"])
+        for split in ("training", "calibration"):
+            with self.subTest(split=split):
+                self.assertEqual(set(labeled_seeds).intersection(artifact[split]["seeds"]), set())
 
     def test_matrix_inverse_uses_pivoting(self) -> None:
         inverse = invert_matrix([[0.0, 2.0], [1.0, 0.0]])
