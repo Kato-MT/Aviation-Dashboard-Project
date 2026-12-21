@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import json
 import sqlite3
 import sys
@@ -453,6 +454,15 @@ def run_analytical_queries(
     }
 
 
+def _markdown_cell(value: Any) -> str:
+    text = " ".join(str(value).splitlines())
+    # Escape backslashes first so a trailing slash cannot cancel a pipe escape.
+    text = html.escape(text, quote=False).replace("\\", "\\\\")
+    for character in "|[]*~`":
+        text = text.replace(character, "\\" + character)
+    return text
+
+
 def markdown_report(results: Mapping[str, Sequence[Mapping[str, Any]]]) -> str:
     lines = ["# Verification History Analytics", ""]
     for name, rows in results.items():
@@ -461,10 +471,10 @@ def markdown_report(results: Mapping[str, Sequence[Mapping[str, Any]]]) -> str:
             lines.extend(["No matching records.", ""])
             continue
         columns = list(rows[0].keys())
-        lines.append("| " + " | ".join(columns) + " |")
+        lines.append("| " + " | ".join(_markdown_cell(column) for column in columns) + " |")
         lines.append("| " + " | ".join("---" for _ in columns) + " |")
         for row in rows:
-            values = [str(row.get(column, "")).replace("|", "\\|").replace("\n", " ") for column in columns]
+            values = [_markdown_cell(row.get(column, "")) for column in columns]
             lines.append("| " + " | ".join(values) + " |")
         lines.append("")
     return "\n".join(lines)

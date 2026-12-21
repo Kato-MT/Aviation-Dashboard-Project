@@ -68,3 +68,13 @@ class HistoryReportTests(unittest.TestCase):
         self.assertEqual(list(target.parent.iterdir()), [target])
         analytics._write_report(target, "next version")
         self.assertEqual(target.read_text(encoding="utf-8").strip(), "next version")
+
+    def test_markdown_preserves_multiline_fields_as_literal_table_cells(self) -> None:
+        value = "alpha\\|bravo\r\n<x> & [link](example)\rend"
+        report = analytics.markdown_report({"sample": [{"run|id": value, "count": 0}]})
+        rows = [line for line in report.splitlines() if line.startswith("|")]
+        self.assertEqual(rows, [
+            r"| run\|id | count |",
+            "| --- | --- |",
+            r"| alpha\\\|bravo &lt;x&gt; &amp; \[link\](example) end | 0 |",
+        ])
