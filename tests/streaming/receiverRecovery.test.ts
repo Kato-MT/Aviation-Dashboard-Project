@@ -136,3 +136,29 @@ it('discards queued and late frames when an operator stops during reconnect', as
   expect(onMessage.mock.calls).toEqual([[fresh]]);
   client.stop();
 });
+
+it('recovers from a failed socket constructor and signals exhaustion on the next failed retry', () => {
+  const recovered = new Socket();
+  const exhausted = vi.fn();
+  const fail = () => {
+    throw new Error('Transport unavailable');
+  };
+  const factory = vi
+    .fn<() => Socket>(fail)
+    .mockImplementationOnce(fail)
+    .mockImplementationOnce(() => recovered);
+  const { client } = receiver({ webSocketFactory: factory, onReconnectExhausted: exhausted });
+  client.start();
+  vi.advanceTimersByTime(20);
+  expect(factory).toHaveBeenCalledTimes(2);
+  recovered.emit('open');
+  recovered.emit('close');
+  expect(exhausted).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(20);
+  expect(factory).toHaveBeenCalledTimes(3);
+  expect(exhausted).toHaveBeenCalledOnce();
+  vi.advanceTimersByTime(5000);
+  expect(factory).toHaveBeenCalledTimes(3);
+  expect(exhausted).toHaveBeenCalledOnce();
+  client.stop();
+});
