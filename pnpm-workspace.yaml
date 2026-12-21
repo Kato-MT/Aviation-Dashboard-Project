@@ -5,7 +5,11 @@ allowBuilds:
   esbuild: true
 
 overrides:
-  qs: 6.15.2
-  fast-uri: 3.1.7
-  brace-expansion: 5.0.11
+  qs: 6.16.3
+  fast-uri: 3.1.9
+  brace-expansion: 5.0.12
   cross-spawn: 7.1.1
+  # Stryker 9.6.1 pins older ranges. Recheck its mutation targets when these pins change.
+  '@stryker-mutator/core@9.6.1>minimatch': 11.0.19
+  '@stryker-mutator/instrumenter@9.6.1>semver': 7.8.6
+  '@stryker-mutator/typescript-checker@9.6.1>semver': 7.8.6
