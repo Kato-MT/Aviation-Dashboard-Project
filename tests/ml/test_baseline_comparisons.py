@@ -49,3 +49,19 @@ class BaselineComparisonTests(unittest.TestCase):
                     model["score"](recovered, True),
                     model["score"](replace(base, onset=recovered.onset), True),
                 )
+
+    def test_rolling_noise_requires_eight_complete_vibration_readings(self) -> None:
+        base = temporal.generate_window(3101, "noise-growth", "held-out")
+        noisy = tuple({**row, "vibration": float(i % 2)} for i, row in enumerate(base.window[:9]))
+        gap = ({**noisy[0], "vibration": None}, *noisy[1:])
+        episodes = [
+            replace(base, window=noisy[:7], onset=0),
+            replace(base, window=noisy[:8], onset=7),
+            replace(base, window=gap[:8], onset=7),
+            replace(base, window=gap, onset=7),
+        ]
+
+        outcomes, counts = temporal._evaluate_compatible_investigation_rules(episodes)
+        self.assertEqual(outcomes, [False, True, False, True])
+        self.assertEqual(counts["investigation.vibration.rolling-noise"], 2)
+        self.assertEqual(counts["investigation.sensor.missing"], 0)
