@@ -5,7 +5,7 @@ import {
   TELEMETRY_SCHEMA_VERSION,
   type DetectionProfile,
 } from '../../src/core';
-import { genericRotaryWingProfile } from '../../src/profiles';
+import { genericFixedWingProfile, genericRotaryWingProfile } from '../../src/profiles';
 
 interface Reading {
   ms: number;
@@ -127,4 +127,32 @@ it('TC-RULE-017 keeps simultaneous opposing rate changes separate across sources
     },
   ]);
   expect(new Set(result.findings.map(({ fingerprint }) => fingerprint)).size).toBe(2);
+});
+
+function fixed(sequence: number, verticalRate: number): Reading {
+  return {
+    ms: sequence * 1000,
+    sequence,
+    measurements: { altitude: 2000, airspeed: 170, verticalRate, fuel: 70 },
+  };
+}
+
+it('TC-RULE-007 keeps signed vertical-rate limits inclusive and reports excursions in ft/min', async () => {
+  const readings = [-8001, -8000, 0, 8000, 8001].map((rate, index) => fixed(index, rate));
+  const result = await analyze(genericFixedWingProfile, readings);
+  expect(result.findings).toMatchObject([
+    {
+      ruleId: 'fixed.range.vertical-rate',
+      severity: 'error',
+      observedValue: -8001,
+      sampleIndex: 0,
+      expectedCondition: '-8000 <= verticalRate <= 8000 ft/min',
+    },
+    {
+      ruleId: 'fixed.range.vertical-rate',
+      observedValue: 8001,
+      sampleIndex: 4,
+      evidence: { minimum: -8000, maximum: 8000 },
+    },
+  ]);
 });
