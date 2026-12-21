@@ -32,3 +32,22 @@ class HistoryReportTests(unittest.TestCase):
         self.assertEqual(report["severity_distribution"], [
             {"severity": "warning", "findings": 5, "affected_runs": 2},
         ])
+
+    def test_comparison_counts_exclude_persisting_findings(self) -> None:
+        changes = [
+            ("lag", "persisting"), ("lag", "resolved"),
+            ("drift", "new"), ("lag", "new"), ("drift", "new"),
+        ]
+        ingest_verification_report(self.db, {
+            "runId": "comparison",
+            "comparison": {"findings": [
+                {"ruleId": rule, "classification": state} for rule, state in changes
+            ]},
+        })
+
+        report = run_analytical_queries(self.db)
+        self.assertEqual(report["newly_introduced_regressions"], [
+            {"rule_id": "drift", "newly_introduced": 2},
+            {"rule_id": "lag", "newly_introduced": 1},
+        ])
+        self.assertEqual(report["resolved_findings"], [{"rule_id": "lag", "resolved": 1}])
