@@ -8,6 +8,7 @@ import hashlib
 import json
 import sqlite3
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
@@ -496,6 +497,23 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _write_report(output: Path, payload: str) -> None:
+    if output.is_symlink() or (output.exists() and not output.is_file()):
+        raise ValueError("report output must be a regular file")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # Keep the previous report intact until the replacement is fully written.
+    temp = tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="\n", dir=output.parent, delete=False
+    )
+    pending = Path(temp.name)
+    try:
+        with temp:
+            temp.write(payload + "\n")
+        pending.replace(output)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
 def _check_report_output(output: Path, database: Path, queries: Path, migrations: Path) -> None:
     protected = [database, queries, *migrations.glob("*.sql")]
     protected.extend(Path(str(database) + suffix) for suffix in ("-wal", "-shm", "-journal"))
@@ -530,8 +548,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             results = run_analytical_queries(connection, args.queries)
             payload = json.dumps(results, indent=2) if args.format == "json" else markdown_report(results)
             if args.output:
-                args.output.parent.mkdir(parents=True, exist_ok=True)
-                args.output.write_text(str(payload) + "\n", encoding="utf-8", newline="\n")
+                _write_report(args.output, payload)
                 print(json.dumps({"output": str(args.output), "queries": len(results)}, indent=2))
                 return 0
             print(payload)

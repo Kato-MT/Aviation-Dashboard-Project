@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.analytics import analytics
 
@@ -52,3 +53,18 @@ class HistoryReportTests(unittest.TestCase):
                 self.assertIn("report output", result.stderr)
                 self.assertFalse(Path(target).exists())
         self.assertFalse(self.database.exists())
+
+    def test_failed_replacement_retains_previous_report_and_removes_partial_file(self) -> None:
+        target = self.root / "reports" / "history.json"
+        args = ("report", "--format", "json", "--output", str(target))
+        first = self.cli(*args)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        previous = target.read_bytes()
+        self.assertIn("recurring_faults", json.loads(previous))
+        with patch.object(Path, "replace", side_effect=PermissionError("destination busy")):
+            with self.assertRaisesRegex(PermissionError, "destination busy"):
+                analytics._write_report(target, "next version")
+        self.assertEqual(target.read_bytes(), previous)
+        self.assertEqual(list(target.parent.iterdir()), [target])
+        analytics._write_report(target, "next version")
+        self.assertEqual(target.read_text(encoding="utf-8").strip(), "next version")
