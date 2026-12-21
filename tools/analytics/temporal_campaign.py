@@ -910,16 +910,19 @@ def _run_limit(value: str) -> int:
     return limit
 
 
-def _list_runs(connection: sqlite3.Connection, limit: int) -> list[dict[str, Any]]:
+def _list_runs(
+    connection: sqlite3.Connection, limit: int, campaign_id: str | None
+) -> list[dict[str, Any]]:
     rows = connection.execute(
         """
         SELECT campaign_run_id, campaign_id, created_at, status,
                planned_cases, completed_cases, failed_cases, remaining_cases
         FROM campaign_runs
+        WHERE (:campaign IS NULL OR campaign_id = :campaign)
         ORDER BY created_at DESC, campaign_run_id DESC
-        LIMIT ?
+        LIMIT :limit
         """,
-        (limit,),
+        {"campaign": campaign_id, "limit": limit},
     )
     return [dict(row) for row in rows]
 
@@ -1037,6 +1040,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ingest_parser.add_argument("result", type=Path)
     subparsers.add_parser("integrity")
     runs_parser = subparsers.add_parser("list-runs", help="Find recent run IDs for report --run-id")
+    runs_parser.add_argument("--campaign-id", help="Match an exact campaign ID")
     runs_parser.add_argument("--limit", type=_run_limit, default=20, help="1 to 100 runs (default 20)")
     report_parser = subparsers.add_parser("report")
     report_parser.add_argument("--run-id")
@@ -1051,7 +1055,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "ingest":
             output = {"runId": ingest_campaign_result(connection, _load_json(args.result))}
         elif args.command == "list-runs":
-            output = {"runs": _list_runs(connection, args.limit)}
+            output = {"runs": _list_runs(connection, args.limit, args.campaign_id)}
         elif args.command == "integrity":
             output = campaign_integrity_check(connection)
         else:

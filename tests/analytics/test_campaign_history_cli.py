@@ -77,3 +77,11 @@ class CampaignHistoryCliTests(unittest.TestCase):
                 self.assertEqual(invalid.returncode, 2)
                 self.assertIn("between 1 and 100", invalid.stderr)
                 self.assertEqual(invalid.stdout, "")
+
+    def test_campaign_filter_is_exact_and_precedes_the_limit(self) -> None:
+        name = "pilot's 100%_run"
+        older = self.store_run(name, "2026-07-17T00:00:00.000Z")
+        self.store_run("pilot's 100Xrun", "2026-07-17T01:00:00.000Z")
+        rows = self.list_runs("--campaign-id", name, "--limit", "1")
+        self.assertEqual([row["campaign_run_id"] for row in rows], [older])
+        self.assertEqual(self.list_runs("--campaign-id", "pilot"), [])
