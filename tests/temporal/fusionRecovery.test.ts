@@ -64,3 +64,35 @@ it('uses rate-only evidence to correct altitude and carry correlation into the n
   // Remaining altitude variance 6, twice the covariance 2, rate variance 0.5.
   expect(next.uncertainty.altitudeStandardDeviation ** 2).toBeCloseTo(8.5, 10);
 });
+
+it('reacquires vertical motion from GPS alone after irregular gaps in all four channels', () => {
+  const estimator = new KinematicFusionEstimator({
+    initialAltitude: 100,
+    initialVerticalRate: 2,
+    initialAltitudeVariance: 1,
+    initialVerticalRateVariance: 1,
+    processNoiseAltitude: 0,
+    processNoiseVerticalRate: 0,
+    measurementVariance: { gpsAltitude: 2 },
+  });
+  const sourceId = 'synthetic';
+  estimator.update({ sourceId, sampleIndex: 0, timestampMs: 0, measurements: {} });
+  estimator.update({ sourceId, sampleIndex: 1, timestampMs: 500, measurements: {} });
+  const recovered = estimator.update({
+    sourceId,
+    sampleIndex: 2,
+    timestampMs: 2_000,
+    measurements: { gpsAltitude: 94 },
+  });
+
+  // Three seconds since the initial state give Pxx = 10 and Pxv = 3.
+  // The -12 GPS residual corrects both components without a rate observation.
+  expect(recovered.predicted).toEqual({ altitude: 106, verticalRate: 2 });
+  expect(recovered.evidence.observed).toEqual({ altitude: 94, verticalRate: null });
+  expect(recovered.innovations).toMatchObject([
+    { sensorId: 'gpsAltitude', innovation: -12, innovationVariance: 12 },
+  ]);
+  expect(recovered.estimated).toEqual({ altitude: 96, verticalRate: -1 });
+  expect(recovered.uncertainty.verticalRate95[0]).toBeCloseTo(-1.98, 10);
+  expect(recovered.uncertainty.verticalRate95[1]).toBeCloseTo(-0.02, 10);
+});
