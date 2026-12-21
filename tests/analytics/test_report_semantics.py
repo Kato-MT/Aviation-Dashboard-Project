@@ -51,3 +51,19 @@ class HistoryReportTests(unittest.TestCase):
             {"rule_id": "lag", "newly_introduced": 1},
         ])
         self.assertEqual(report["resolved_findings"], [{"rule_id": "lag", "resolved": 1}])
+
+    def test_latest_failure_uses_event_time_and_includes_blocked_runs(self) -> None:
+        for day, status in ((3, "passed"), (2, "blocked"), (1, "failed"), (4, "pending")):
+            ingest_verification_report(self.db, {
+                "runId": f"run-{day}",
+                "createdAt": f"2026-01-0{day}T12:00:00Z",
+                "requirementResults": [
+                    {"requirementId": "REQ-A", "status": status},
+                    {"requirementId": "REQ-B", "status": "pass"},
+                ],
+            })
+
+        failures = run_analytical_queries(self.db)["failed_requirements"]
+        self.assertEqual(failures, [{
+            "requirement_id": "REQ-A", "failures": 2, "latest_failure": "2026-01-02T12:00:00Z",
+        }])
