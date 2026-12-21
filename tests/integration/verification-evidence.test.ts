@@ -69,3 +69,15 @@ it('TC-EXP-002 keeps quarantined row payloads out of a later default export afte
     { rowNumber: 3, sourceId: run.sources[0]?.sourceId, issueCodes: ['NONNUMERIC_VALUE'] },
   ]);
 });
+
+it('keeps identical violations on different sources separate during a source handoff', async () => {
+  const csv = header + '\n00:00,1000,600,90';
+  const baseline = await legacyCsvAdapter.parse(csv, { sourceId: 'left' });
+  const candidate = await legacyCsvAdapter.parse(csv, { sourceId: 'right' });
+  const result = createVerificationRun(baseline, analyze(baseline), candidate, analyze(candidate));
+
+  expect(result.summary).toEqual({ resolved: 1, persisting: 0, newlyIntroduced: 1 });
+  expect(result.resolved[0]?.baseline?.sourceId).toBe('left');
+  expect(result.newlyIntroduced[0]?.candidate?.sourceId).toBe('right');
+  expect(result.status).toBe('fail');
+});
