@@ -23,6 +23,17 @@ Every query is read-only and uses fixed SQL. Imports use parameterized statement
 | `slowest_benchmarks`           | Which recorded benchmark runs have the longest duration?                                             | Host environment is required before calling a run a regression.                         |
 | `verification_outcomes`        | How many runs have each verification status, with average accepted records and validation errors?    | Status counts require complete imported evidence and do not imply production readiness. |
 
+## Reading Source Message Loss
+
+The `runs` column counts every distinct run that includes the source, even when
+it dropped no messages. For example, if a source drops 0, 4, and 0 messages
+across three runs, the report shows `dropped_messages = 4` and `runs = 3`.
+Only one run experienced loss.
+
+A source with zero total drops is omitted. If the report says “No matching
+records,” check whether the imported runs include source data before concluding
+that no messages were lost.
+
 ## Tables
 
 The migration-controlled schema contains:
