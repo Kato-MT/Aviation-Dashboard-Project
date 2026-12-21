@@ -1,0 +1,67 @@
+import { expect, it } from 'vitest';
+import { versionedJsonAdapter } from '../../src/adapters';
+import {
+  analyzeTelemetryRun,
+  TELEMETRY_SCHEMA_VERSION,
+  type DetectionProfile,
+} from '../../src/core';
+import { genericRotaryWingProfile } from '../../src/profiles';
+
+interface Reading {
+  ms: number;
+  sequence: number;
+  sourceId?: string;
+  measurements: Record<string, number>;
+}
+
+async function analyze(profile: DetectionProfile, readings: Reading[]) {
+  const units = Object.fromEntries(
+    Object.values(profile.channels).map(({ channel, unit }) => [channel, unit]),
+  );
+  const samples = readings.map(({ ms, sourceId = 'alpha', sequence, measurements }) => ({
+    timestamp: new Date(ms).toISOString(),
+    sequence,
+    sourceId,
+    measurements,
+  }));
+  const sourceIds = new Set(samples.map((sample) => sample.sourceId));
+  const run = await versionedJsonAdapter.parse({
+    schemaVersion: TELEMETRY_SCHEMA_VERSION,
+    profile: { id: profile.id, version: profile.version },
+    sources: [...sourceIds].map((sourceId) => ({ sourceId, units })),
+    samples,
+  });
+  const result = analyzeTelemetryRun(run, profile);
+  expect(result.blocked).toBe(false);
+  expect(result.analyzedRecords).toBe(readings.length);
+  return result;
+}
+
+function rotary(sequence: number, rotorSpeed: number, ms = sequence * 500): Reading {
+  return {
+    ms,
+    sequence,
+    measurements: { altitude: 500, airspeed: 80, rotorSpeed, fuel: 90 },
+  };
+}
+
+it('TC-RULE-010 uses actual subsecond intervals and preserves the sign of rotor speed changes', async () => {
+  const result = await analyze(genericRotaryWingProfile, [
+    rotary(0, 400),
+    rotary(1, 440, 500),
+    rotary(2, 400, 750),
+    rotary(3, 450, 1250),
+  ]);
+  expect(result.findings).toMatchObject([
+    {
+      ruleId: 'rotary.rate.rotor-speed',
+      observedValue: -160,
+      evidence: { elapsedMs: 250, sampleIndices: [1, 2], previousValue: 440, currentValue: 400 },
+    },
+    {
+      ruleId: 'rotary.rate.rotor-speed',
+      observedValue: 100,
+      evidence: { elapsedMs: 500, sampleIndices: [2, 3] },
+    },
+  ]);
+});
