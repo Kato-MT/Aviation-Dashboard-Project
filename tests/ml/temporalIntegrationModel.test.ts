@@ -32,38 +32,47 @@ describe('actual-mission temporal integration model', () => {
     ).toBeGreaterThan(0.05);
   });
 
-  it('TC-TML-020 rejects low per-fault recall despite a stored pass flag', () => {
-    const anomaly = integrationParity.cases.find((item) => item.expected.anomalous);
-    if (!anomaly) throw new Error('Expected an anomalous parity window');
+  it.each([
+    { metric: 'f1', boundary: 0.85, failing: 0.849 },
+    { metric: 'falsePositiveRate', boundary: 0.05, failing: 0.051 },
+    { metric: 'classificationMacroF1', boundary: 0.65, failing: 0.649 },
+    { metric: 'observedMinimumPerFaultClassificationRecall', boundary: 0.65, failing: 0.64 },
+  ] as const)(
+    'TC-TML-020 enforces $metric despite a stored pass flag',
+    ({ metric, boundary, failing }) => {
+      const anomaly = integrationParity.cases.find((item) => item.expected.anomalous);
+      if (!anomaly) throw new Error('Expected an anomalous parity window');
 
-    const scoreAtRecall = (recall: number) =>
-      scoreTemporalFaultModel(
-        {
-          ...integrationArtifact,
-          qualityGate: {
-            ...integrationArtifact.qualityGate,
-            observedMinimumPerFaultClassificationRecall: recall,
-          },
+      const scoreAt = (value: number) => {
+        const artifact = structuredClone(integrationArtifact);
+        if (metric === 'observedMinimumPerFaultClassificationRecall') {
+          artifact.qualityGate[metric] = value;
+        } else if (metric === 'classificationMacroF1') {
+          artifact.evaluation[metric] = value;
+        } else {
+          artifact.evaluation.selectedWindowMetrics[metric] = value;
+        }
+        return scoreTemporalFaultModel(artifact, anomaly.window as readonly TemporalSample[], true);
+      };
+
+      expect(scoreAt(boundary)).toMatchObject({
+        qualityGatePassed: true,
+        activation: { active: true, eligibility: 'eligible' },
+        anomalous: true,
+      });
+      expect(scoreAt(failing)).toMatchObject({
+        qualityGatePassed: false,
+        activation: {
+          active: false,
+          eligibility: 'ineligible',
+          inactiveReason: 'quality-gate-failed',
         },
-        anomaly.window as readonly TemporalSample[],
-        true,
-      );
-
-    expect(scoreAtRecall(0.65)).toMatchObject({
-      activation: { active: true, eligibility: 'eligible' },
-      anomalous: true,
-    });
-    expect(scoreAtRecall(0.64)).toMatchObject({
-      activation: {
-        active: false,
-        eligibility: 'ineligible',
-        inactiveReason: 'quality-gate-failed',
-      },
-      predictedLabel: 'unknown',
-      abstained: true,
-      anomalous: false,
-    });
-  });
+        predictedLabel: 'unknown',
+        abstained: true,
+        anomalous: false,
+      });
+    },
+  );
 
   it('matches Python for each raw held-out TypeScript mission parity window', () => {
     for (const parityCase of integrationParity.cases) {
