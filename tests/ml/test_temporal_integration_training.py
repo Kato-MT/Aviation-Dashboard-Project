@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -62,7 +63,14 @@ class TemporalIntegrationTrainingTests(unittest.TestCase):
         false_positive_evidence = artifact["evaluation"]["falsePositiveRateEvidence"]
         self.assertEqual(false_positive_evidence["falsePositiveWindows"], 2)
         self.assertEqual(false_positive_evidence["nominalWindows"], 40)
-        self.assertGreater(false_positive_evidence["exactOneSidedUpper95"], 0.05)
+        upper = false_positive_evidence["exactOneSidedUpper95"]
+        self.assertGreater(upper, 0.05)
+        self.assertLess(upper, 1.0)
+        # TC-TML-019: at the one-sided 95% bound, the probability of observing
+        # zero, one or two false positives in 40 nominal windows must be 5%.
+        q = 1.0 - upper
+        tail = q**40 + 40 * upper * q**39 + math.comb(40, 2) * upper**2 * q**38
+        self.assertAlmostEqual(tail, 0.05, places=10)
         self.assertFalse(
             false_positive_evidence["populationRateAtMostFivePercentEstablished"]
         )
