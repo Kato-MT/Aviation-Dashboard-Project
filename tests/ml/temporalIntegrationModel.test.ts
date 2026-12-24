@@ -94,6 +94,36 @@ describe('actual-mission temporal integration model', () => {
     }
   });
 
+  it('TC-TML-021 limits a vibration spike to the 40 windows containing that sample', () => {
+    const baseline = generateTemporalScenario({
+      seed: 3101,
+      scenarioId: 'nominal',
+      sampleCount: 100,
+    });
+    const changed = structuredClone(baseline);
+    // Vibration enters the model directly, without carrying state through the fusion filter.
+    const spike = 50;
+    changed.samples[spike]!.measurements.vibration = 0.5;
+
+    const scores = (scenario: typeof baseline) =>
+      analyzeTemporalScenario(scenario, { modelEnabled: true }).points.map(
+        (point) => point.model.score,
+      );
+    const original = scores(baseline);
+    const replay = scores(changed);
+    for (const run of [original, replay]) {
+      expect(run).toHaveLength(baseline.samples.length);
+      expect(run.slice(39).every((score) => Number.isFinite(score?.distance))).toBe(true);
+    }
+    const affected = replay.flatMap((score, index) =>
+      score?.distance !== original[index]?.distance ? [index] : [],
+    );
+
+    expect(affected).toEqual(Array.from({ length: 40 }, (_, offset) => spike + offset));
+    expect(replay.slice(0, spike)).toEqual(original.slice(0, spike));
+    expect(replay.slice(spike + 40)).toEqual(original.slice(spike + 40));
+  });
+
   it('answers real Investigation windows and detects the default oscillation mission', () => {
     const investigation = analyzeTemporalScenario(
       generateTemporalScenario({ seed: 3101, scenarioId: 'oscillation', sampleCount: 180 }),
