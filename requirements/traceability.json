@@ -358,7 +358,8 @@
         "TC-DB-005",
         "TC-DB-006",
         "TC-DB-007",
-        "TC-DB-008"
+        "TC-DB-008",
+        "TC-DB-009"
       ],
       "evidencePaths": ["tests/analytics"]
     },
