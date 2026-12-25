@@ -397,7 +397,13 @@ def import_model_evaluation(connection: sqlite3.Connection, document: Mapping[st
                 "Supply a pointwise evaluation such as models/evaluation_v1.json."
             )
 
-    quality_gate = as_mapping(document.get("qualityGate"))
+    quality_gate = document.get("qualityGate", {})
+    if not isinstance(quality_gate, Mapping):
+        raise ValueError("qualityGate must be an object.")
+    passed = quality_gate.get("passed", False)
+    if not isinstance(passed, bool):
+        raise ValueError("qualityGate.passed must be a boolean.")
+
     model_version = str(document.get("modelVersion", "unknown"))
     evaluated_at = str(document.get("generatedAt", utc_now()))
     evaluation_id = stable_id("model", [model_version, evaluated_at, evaluation])
@@ -418,7 +424,7 @@ def import_model_evaluation(connection: sqlite3.Connection, document: Mapping[st
             metrics["recall"],
             metrics["f1"],
             metrics["falsePositiveRate"],
-            int(bool(quality_gate.get("passed", False))),
+            int(passed),
             canonical_json(document),
         ),
     )

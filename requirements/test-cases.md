@@ -184,6 +184,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-DB-006   | Trend report covers recurring faults, regressions, profiles, performance, and model quality.                   |
 | TC-DB-007   | Model import rejects unsupported or invalid scores without writing a row and preserves explicit zero scores.   |
 | TC-DB-008   | Report selection preserves inputs and earlier exports on error. See `tests/analytics/test_history_reports.py`. |
+| TC-DB-009   | Gate imports accept booleans, default missing flags to false and preserve prior results on malformed input.    |
 | TC-ADV-001  | Parser property tests preserve row-accounting and finite-number invariants.                                    |
 | TC-ADV-002  | Fuzz failure records a reproducible seed and minimal input.                                                    |
 | TC-ADV-003  | Mutation run records score and surviving mutants.                                                              |

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from tools.analytics.analytics import (
     connect_database,
+    import_model_evaluation,
     ingest_verification_report,
     migrate,
     run_analytical_queries,
@@ -16,6 +17,36 @@ class HistoryReportTests(unittest.TestCase):
         self.db = connect_database(Path(":memory:"))
         self.addCleanup(self.db.close)
         migrate(self.db)
+
+    def test_tc_db_009_only_boolean_gate_results_can_replace_model_history(self) -> None:
+        document = {
+            "modelVersion": "synthetic-v1",
+            "generatedAt": "2026-07-17T00:00:00Z",
+            "evaluation": {
+                "metrics": {"precision": 0.8, "recall": 0.8, "f1": 0.8, "falsePositiveRate": 0.1},
+            },
+        }
+
+        def gate_history() -> list[int]:
+            rows = run_analytical_queries(self.db)["model_quality_trend"]
+            return [row["quality_gate_passed"] for row in rows]
+
+        for optional in ({}, {"qualityGate": {}}):
+            import_model_evaluation(self.db, {**document, **optional})
+            self.assertEqual(gate_history(), [0])
+        with self.assertRaisesRegex(ValueError, "qualityGate must be an object"):
+            import_model_evaluation(self.db, {**document, "qualityGate": "false"})
+
+        for passed in (False, True):
+            import_model_evaluation(self.db, {**document, "qualityGate": {"passed": passed}})
+            self.assertEqual(gate_history(), [int(passed)])
+            for invalid in ("false", "true", 0, 1, None, [], {}):
+                with self.subTest(passed=passed, invalid=invalid):
+                    with self.assertRaisesRegex(ValueError, r"qualityGate\.passed must be a boolean"):
+                        import_model_evaluation(
+                            self.db, {**document, "qualityGate": {"passed": invalid}}
+                        )
+                    self.assertEqual(gate_history(), [int(passed)])
 
     def test_recurrence_prioritizes_distinct_runs_over_bursts(self) -> None:
         for run_id, rules in (("first", ["lag", "lag", "lag", "drift"]), ("second", ["drift"])):

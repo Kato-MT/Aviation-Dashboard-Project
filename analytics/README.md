@@ -65,7 +65,12 @@ pnpm analytics
 
 The model import expects the pointwise evaluation shape in `models/evaluation_v1.json`.
 Its `evaluation.metrics` object must include numeric precision, recall, F1, and
-false-positive rate in the range 0 through 1. For the separate temporal evaluation
+false-positive rate in the range 0 through 1. If supplied, `qualityGate` must be
+an object and `qualityGate.passed` must be a JSON boolean. An omitted result
+defaults to a failed gate. A string such as `"false"` rejects the import and
+leaves existing history unchanged.
+
+For the separate temporal evaluation
 populations and their metrics, see the [temporal model evidence](../docs/temporal-model-evidence.md).
 
 `queries.sql` contains fourteen named analyses covering recurring faults,
