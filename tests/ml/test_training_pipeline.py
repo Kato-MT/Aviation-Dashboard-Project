@@ -66,12 +66,20 @@ class LearnedBaselinePipelineTests(unittest.TestCase):
         self.assertAlmostEqual(inverse[1][0], 0.5)
         self.assertAlmostEqual(inverse[1][1], 0.0)
 
-    def test_confusion_metrics_include_required_measures(self) -> None:
-        metrics = confusion_metrics([True, True, False, False], [True, False, True, False])
-        self.assertEqual(metrics["precision"], 0.5)
-        self.assertEqual(metrics["recall"], 0.5)
-        self.assertEqual(metrics["f1"], 0.5)
-        self.assertEqual(metrics["falsePositiveRate"], 0.5)
+    def test_tc_ml_006_distinguishes_missed_faults_from_false_alarms(self) -> None:
+        # Three detections in five faults, then one false alarm in seven nominal samples.
+        labels = [True] * 5 + [False] * 7
+        predictions = [True] * 3 + [False] * 2 + [True] + [False] * 6
+        metrics = confusion_metrics(labels, predictions)
+
+        self.assertEqual(metrics["truePositives"], 3)
+        self.assertEqual(metrics["falseNegatives"], 2)
+        self.assertEqual(metrics["falsePositives"], 1)
+        self.assertEqual(metrics["trueNegatives"], 6)
+        self.assertAlmostEqual(metrics["precision"], 3 / 4)
+        self.assertAlmostEqual(metrics["recall"], 3 / 5)
+        self.assertAlmostEqual(metrics["f1"], 2 / 3)
+        self.assertAlmostEqual(metrics["falsePositiveRate"], 1 / 7)
 
     def test_committed_model_evidence_passes_enablement_gate(self) -> None:
         root = Path(__file__).resolve().parents[2]
