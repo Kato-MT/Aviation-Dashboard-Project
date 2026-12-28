@@ -335,7 +335,8 @@
         "TC-ML-005",
         "TC-ML-006",
         "TC-ML-007",
-        "TC-ML-008"
+        "TC-ML-008",
+        "TC-ML-009"
       ],
       "evidencePaths": ["tests/ml"]
     },

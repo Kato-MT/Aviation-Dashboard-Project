@@ -172,7 +172,9 @@ def confusion_metrics(labels: Sequence[bool], predictions: Sequence[bool]) -> di
     fn = sum(label and (not prediction) for label, prediction in zip(labels, predictions, strict=True))
     precision = tp / (tp + fp) if tp + fp else 0.0
     recall = tp / (tp + fn) if tp + fn else 0.0
-    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    # Divide once so an exact F1 of 0.85 cannot round below the gate.
+    f1_denominator = 2 * tp + fp + fn
+    f1 = 2 * tp / f1_denominator if f1_denominator else 0.0
     false_positive_rate = fp / (fp + tn) if fp + tn else 0.0
     return {
         "truePositives": tp,

@@ -24,6 +24,12 @@ and temporal parity fixtures under `models/`. It runs three training scripts.
 - `train_temporal_integration_model.py` trains the v2 advisory model on the
   synthetic corpus exported by the TypeScript Investigation pipeline.
 
+The pointwise trainer computes F1 directly from counts as
+`2 TP / (2 TP + FP + FN)`, with zero for an empty denominator. The model passes
+when held-out F1 is at least 0.85 and the false-positive rate is at most 5%.
+Computing F1 this way avoids rounding an exact boundary score below the limit
+when combining precision and recall.
+
 Pointwise training leaves `models/inference_parity_v1.json` intact. It contains
 the reference score and tolerance shared by the Python and TypeScript tests.
 Run both checks to verify the scorers against that reference.
