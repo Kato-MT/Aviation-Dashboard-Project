@@ -9,6 +9,7 @@ from unittest.mock import patch
 from tools.ml.train_model import (
     MAXIMUM_FALSE_POSITIVE_RATE,
     MINIMUM_F1,
+    LabeledPoint,
     confusion_metrics,
     generate_nominal,
     inject_labeled_faults,
@@ -80,6 +81,29 @@ class LearnedBaselinePipelineTests(unittest.TestCase):
         self.assertAlmostEqual(metrics["recall"], 3 / 5)
         self.assertAlmostEqual(metrics["f1"], 2 / 3)
         self.assertAlmostEqual(metrics["falsePositiveRate"], 1 / 7)
+
+    def test_tc_ml_009_training_gate_includes_exact_limits_and_rejects_either_failure(self) -> None:
+        center = tuple(train_model(100, 100)["center"])
+        shifted = (center[0] + 1000, *center[1:])
+
+        # With 68 faults and 20 nominal points, 51 detections and one false alarm
+        # give F1 = 102/120 and a false-positive rate of 1/20, exactly at both limits.
+        for detected, alarms, expected in ((51, 1, True), (50, 1, False), (52, 2, False)):
+            with self.subTest(detected=detected, alarms=alarms):
+                points = (
+                    [LabeledPoint(shifted, True, "airspeed-shift")] * detected
+                    + [LabeledPoint(center, True, "airspeed-shift")] * (68 - detected)
+                    + [LabeledPoint(shifted, False)] * alarms
+                    + [LabeledPoint(center, False)] * (20 - alarms)
+                )
+                with patch("tools.ml.train_model.inject_labeled_faults", return_value=points):
+                    model = train_model(100, len(points))
+
+                metrics = model["evaluation"]["metrics"]
+                self.assertAlmostEqual(metrics["f1"], 2 * detected / (68 + detected + alarms))
+                self.assertEqual(metrics["falsePositiveRate"], alarms / 20)
+                self.assertIs(model["qualityGate"]["passed"], expected)
+                self.assertIs(model["enabledByDefault"], expected)
 
     def test_committed_model_evidence_passes_enablement_gate(self) -> None:
         root = Path(__file__).resolve().parents[2]

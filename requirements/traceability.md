@@ -33,7 +33,7 @@ The v2.2 catalog also labels release-required cases as `Linked` or `Pending`. `L
 | Validation order and reuse           | FDW-CM-014                         | TC-CM-005                                          | `tests/integration/validation.test.ts`          |
 | Release evidence                     | FDW-CM-008..010                    | build and traceability controls                    | `scripts/release`, `.github/workflows`, `docs`  |
 | Streaming                            | FDW-STR-001..011                   | TC-STR-001..011, TC-STR-016..017, TC-STR-021       | `tests/streaming`                               |
-| Learned baseline                     | FDW-ML-001..007                    | TC-ML-001..008                                     | `tests/ml`                                      |
+| Learned baseline                     | FDW-ML-001..007                    | TC-ML-001..009                                     | `tests/ml`                                      |
 | History analytics                    | FDW-DB-001..007                    | TC-DB-001..009                                     | `tests/analytics`                               |
 | Advanced assurance                   | FDW-ADV-001..004                   | TC-ADV-001..003, TC-PERF-001..003, TC-DEV-001..002 | core, performance, container evidence           |
 | v2.2 model registry                  | FDW-REG-001..005                   | TC-REG-001..008, TC-TML-010, 013                   | `tests/model-registry`, `tests/ml`, `models`    |

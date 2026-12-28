@@ -176,6 +176,7 @@ Each cataloged behavior has a stable `TC-*` identifier. Automated release eviden
 | TC-ML-006   | Metrics include precision, recall, F1, false-positive rate, seeds, and limitations.                            |
 | TC-ML-007   | Model stays disabled when either release gate fails.                                                           |
 | TC-ML-008   | Model output cannot remove or downgrade a deterministic finding.                                               |
+| TC-ML-009   | Training accepts exact F1 and false-positive limits and disables the model when either fails independently.    |
 | TC-DB-001   | Fresh database applies all migrations and passes integrity check.                                              |
 | TC-DB-002   | Foreign-key violation is rejected.                                                                             |
 | TC-DB-003   | Duplicate migration application is safe and version-aware.                                                     |

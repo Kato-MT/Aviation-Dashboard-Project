@@ -138,15 +138,15 @@
 
 ## v2.1 learned baseline
 
-| ID         | Release | Requirement                                                                                                                  |
-| ---------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| FDW-ML-001 | v2.1    | Training shall use generated nominal synthetic telemetry and a versioned reproducible configuration.                         |
-| FDW-ML-002 | v2.1    | Evaluation shall use held-out seeds with labeled injected synthetic faults.                                                  |
-| FDW-ML-003 | v2.1    | The exported model artifact shall be versioned, hashed, and consumable by TypeScript inference.                              |
-| FDW-ML-004 | v2.1    | The UI shall display anomaly score and per-channel residual contributions beside deterministic findings.                     |
-| FDW-ML-005 | v2.1    | Published evaluation shall include precision, recall, F1, false-positive rate, seeds, and limitations.                       |
-| FDW-ML-006 | v2.1    | The model shall remain disabled by default unless held-out F1 is at least 0.85 and false-positive rate is at most 5 percent. |
-| FDW-ML-007 | v2.1    | Model output shall not suppress, downgrade, or replace deterministic findings.                                               |
+| ID         | Release | Requirement                                                                                                               |
+| ---------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
+| FDW-ML-001 | v2.1    | Training shall use generated nominal synthetic telemetry and a versioned reproducible configuration.                      |
+| FDW-ML-002 | v2.1    | Evaluation shall use held-out seeds with labeled injected synthetic faults.                                               |
+| FDW-ML-003 | v2.1    | The exported model artifact shall be versioned, hashed, and consumable by TypeScript inference.                           |
+| FDW-ML-004 | v2.1    | The UI shall display anomaly score and per-channel residual contributions beside deterministic findings.                  |
+| FDW-ML-005 | v2.1    | Published evaluation shall include precision, recall, F1, false-positive rate, seeds, and limitations.                    |
+| FDW-ML-006 | v2.1    | Default enablement shall require held-out F1 from counts of at least 0.85 and a false-positive rate of at most 5 percent. |
+| FDW-ML-007 | v2.1    | Model output shall not suppress, downgrade, or replace deterministic findings.                                            |
 
 ## v2.1 history and advanced assurance
 
