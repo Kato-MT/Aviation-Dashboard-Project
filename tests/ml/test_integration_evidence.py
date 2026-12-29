@@ -1,6 +1,7 @@
 """Small synthetic counterexamples for the temporal integration pipeline."""
 
 import unittest
+from unittest.mock import patch
 
 from tools.ml import train_temporal_integration_model as integration
 
@@ -23,6 +24,20 @@ class IntegrationEvidenceTests(unittest.TestCase):
                 }
                 with self.assertRaisesRegex(ValueError, reason):
                     integration.train_temporal_integration_model(corpus)
+
+    def test_tc_tml_022_rejects_boolean_features_in_every_split_before_fitting(self) -> None:
+        splits = ("training", "calibration", "heldOut")
+        valid = {"label": "nominal", "features": [0, 1.0]}
+        for split in splits:
+            for flag in (False, True):
+                with self.subTest(split=split, flag=flag):
+                    rows = {name: {"examples": [valid]} for name in splits}
+                    rows[split]["examples"].append({"label": "nominal", "features": [0, flag]})
+                    corpus = {"projection": {"featureNames": ["mean", "slope"]}, "splits": rows}
+                    with patch.object(integration, "_fit_standardizer") as fit:
+                        with self.assertRaisesRegex(ValueError, "finite numbers"):
+                            integration.train_temporal_integration_model(corpus)
+                        fit.assert_not_called()
 
     def test_prototypes_pool_only_matching_label_lifecycle_and_phase(self) -> None:
         examples = [

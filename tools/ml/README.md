@@ -24,6 +24,10 @@ and temporal parity fixtures under `models/`. It runs three training scripts.
 - `train_temporal_integration_model.py` trains the v2 advisory model on the
   synthetic corpus exported by the TypeScript Investigation pipeline.
 
+Before fitting, the v2 trainer checks every feature in the training, calibration
+and held-out splits. Numeric values such as `0` and `1` are valid. JSON booleans
+such as `false` and `true` cause a validation error.
+
 The pointwise trainer computes F1 directly from counts as
 `2 TP / (2 TP + FP + FN)`, with zero for an empty denominator. The model passes
 when held-out F1 is at least 0.85 and the false-positive rate is at most 5%.

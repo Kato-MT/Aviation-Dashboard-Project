@@ -324,7 +324,10 @@ def _examples(corpus: dict[str, Any], split: str) -> list[dict[str, Any]]:
         features = example.get("features")
         if not isinstance(features, list) or len(features) != len(expected_names):
             raise ValueError("Corpus feature dimensions do not match the encoder contract.")
-        if not all(isinstance(value, (int, float)) and math.isfinite(value) for value in features):
+        if not all(
+            isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+            for value in features
+        ):
             raise ValueError("Corpus features must be finite numbers.")
     return examples
 
